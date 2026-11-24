@@ -13,10 +13,10 @@ It is a single HTML file. There is nothing to install, no account, and no server
 - **Folders with an order.** Every book lives in one folder. Drag covers to reorder them, or drop a cover on a folder name to move it. An "All folders" view shows every folder as a lane so you can drag between them.
 - **Tags.** Your Goodreads sub-shelves come in as tags, and you can add your own. A book can have many tags.
 - **Multi-select.** Cmd/Ctrl-click or Shift-click covers, then move, tag, or mark the whole selection at once. Dragging a selected cover brings the rest along.
-- **Filters.** Fiction or nonfiction, page count range, publication year range, minimum Goodreads rating, and books still missing a cover.
+- **Filters.** Fiction or nonfiction, genre, page count range, publication year range, and books still missing a cover.
 - **Covers fetched automatically** from Open Library, Amazon, and Apple Books. If you don't like one, pick from every edition's cover or paste an image link.
-- **Fiction / nonfiction lookup** from Open Library subjects, library classification codes, and Apple Books genres. You can correct any book by hand.
-- **Cover size slider**, search, and folder sorting by title, author, year, length, rating, or date added.
+- **Automatic genres.** Each book is marked fiction or nonfiction and gets up to three genre tags, such as Mystery & Thriller, Science Fiction, History, or Biography & Memoir. They come from Open Library subjects, library classification codes, and Apple Books genres, and run in the background as soon as your list loads. Click a genre in the sidebar to filter by it. Fix any book from its ⋯ menu, or add and remove genres for a whole selection at once. Your fixes are kept when you load a new export.
+- **Cover size slider**, search, and folder sorting by title, author, year, length, or date added.
 - **Safe re-imports.** Load a fresh export any time. Your folders, order, tags, and covers are kept, new books land in Unsorted, and books that left your shelf are set aside rather than deleted.
 - **Export** your ordered list as CSV, or back up and restore everything as JSON.
 

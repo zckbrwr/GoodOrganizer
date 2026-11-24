@@ -81,6 +81,8 @@ input[type=range] { width: 100%; accent-color: var(--accent); }
 .tag.app { border-color: var(--line); background: transparent; }
 .tag.app.on { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
 .tag .n { opacity: .7; font-size: 11px; }
+.tag.genre { background: transparent; border: 1px dashed var(--muted); }
+.tag.genre.on { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
 .tag.empty { color: var(--muted); cursor: default; background: transparent; }
 
 .filters .row { display: flex; gap: 6px; align-items: center; font-size: 12px; color: var(--muted); }
@@ -252,6 +254,11 @@ body.dragging-file .empty .drop, body.dragging-file #content { outline: 3px dash
     <ul id="folder-list"></ul>
   </div>
 
+  <div class="side-section" id="genre-section">
+    <div class="side-head"><span>Genres</span></div>
+    <div id="genre-list"></div>
+  </div>
+
   <div class="side-section">
     <div class="side-head"><span>Tags</span></div>
     <div id="tag-list"></div>
@@ -263,11 +270,11 @@ body.dragging-file .empty .drop, body.dragging-file #content { outline: 3px dash
       <option value="">Fiction and nonfiction</option>
       <option value="fiction">Fiction only</option>
       <option value="nonfiction">Nonfiction only</option>
-      <option value="?">Genre not known yet</option>
+      <option value="?">Genre unknown</option>
     </select>
+    <div class="active-note" id="genre-progress"></div>
     <div class="row"><span>Pages</span><input type="number" id="f-pmin" placeholder="min" min="0"><span>to</span><input type="number" id="f-pmax" placeholder="max" min="0"></div>
     <div class="row"><span>Year</span><input type="number" id="f-ymin" placeholder="from"><span>to</span><input type="number" id="f-ymax" placeholder="to"></div>
-    <div class="row"><span>Rating</span><span>at least</span><input type="number" id="f-rmin" placeholder="e.g. 4" min="0" max="5" step="0.1"></div>
     <label class="row"><input type="checkbox" id="f-nocover"> Missing a cover</label>
   </div>
 
@@ -283,7 +290,7 @@ body.dragging-file .empty .drop, body.dragging-file #content { outline: 3px dash
     <button id="btn-restore">Restore backup (JSON)</button>
     <input type="file" id="restore-input" accept=".json,application/json" hidden>
     <button id="btn-retry-covers">Retry missing covers</button>
-    <button id="btn-genres">Look up genres for all books</button>
+    <button id="btn-genres">Retry unknown genres</button>
     <button id="btn-reset" class="danger">Reset everything…</button>
   </div>
 </aside>
@@ -311,7 +318,7 @@ function defaultState() {
     books: {},                       // id -> book
     folders: [{ id: UNSORTED, name: 'Unsorted', bookIds: [] }],
     gone: [],                        // ids of books that left the to-read shelf
-    ui: { coverW: 150, folder: UNSORTED, tagFilter: [], search: '', collapsed: {}, filters: { kind: '', pmin: '', pmax: '', ymin: '', ymax: '', rmin: '', nocover: false } },
+    ui: { coverW: 150, folder: UNSORTED, tagFilter: [], search: '', collapsed: {}, filters: { kind: '', pmin: '', pmax: '', ymin: '', ymax: '', nocover: false } },
     lastImport: null,
   };
 }
@@ -325,6 +332,8 @@ function load() {
       state = Object.assign(defaultState(), s);
       state.ui = Object.assign(defaultState().ui, s.ui || {});
       state.ui.filters = Object.assign(defaultState().ui.filters, (s.ui && s.ui.filters) || {});
+      delete state.ui.filters.rmin;
+      for (const b of Object.values(state.books)) if (b.kind === '?' && !b.kindManual && b.kindV !== KIND_VERSION) b.kind = undefined;
       if (!state.folders.find(f => f.id === UNSORTED)) state.folders.unshift({ id: UNSORTED, name: 'Unsorted', bookIds: [] });
     }
   } catch (e) { console.warn('Could not load saved state', e); }
@@ -359,7 +368,6 @@ function parseRow(r) {
     isbn13: cleanIsbn(r['ISBN13']),
     pages: parseInt(r['Number of Pages'], 10) || null,
     year: parseInt(r['Original Publication Year'], 10) || parseInt(r['Year Published'], 10) || null,
-    rating: parseFloat(r['Average Rating']) || null,
     added: (r['Date Added'] || '').trim(),
     grPos: pos ? parseInt(pos[1], 10) : Infinity,
     shelfTags: shelves,
@@ -412,6 +420,7 @@ function importCsvText(text) {
   cardCache.clear();
   save();
   render();
+  queueAllKinds();
 
   const parts = [`${rows.length} to-read books loaded.`];
   if (added.length) parts.push(`${added.length} new → Unsorted.`);
@@ -480,11 +489,14 @@ function renderSelbar() {
   if (!ids.length) { bar.hidden = true; bar.innerHTML = ''; return; }
   bar.hidden = false;
   const tagSet = new Set(); for (const id of ids) for (const t of state.books[id].appTags) tagSet.add(t);
+  const genreSet = new Set(); for (const id of ids) for (const g of genreTagsOf(state.books[id])) genreSet.add(g);
   bar.innerHTML = `
     <span class="n">${ids.length} selected</span>
     <select id="sel-move"><option value="">Move to folder…</option>${state.folders.map(f => `<option value="${f.id}">${esc(f.name)}</option>`).join('')}<option value="__new">+ New folder…</option></select>
     <button class="small" id="sel-tag">Add tag…</button>
-    <select id="sel-kind"><option value="">Mark genre…</option><option value="fiction">Fiction</option><option value="nonfiction">Nonfiction</option></select>
+    <select id="sel-kind"><option value="">Fiction / nonfiction…</option><option value="fiction">Fiction</option><option value="nonfiction">Nonfiction</option></select>
+    <select id="sel-genre"><option value="">Add genre…</option>${GENRE_NAMES.map(g => `<option>${esc(g)}</option>`).join('')}</select>
+    ${genreSet.size ? `<select id="sel-ungenre"><option value="">Remove genre…</option>${GENRE_NAMES.filter(g => genreSet.has(g)).map(g => `<option>${esc(g)}</option>`).join('')}</select>` : ''}
     ${tagSet.size ? `<select id="sel-untag"><option value="">Remove tag…</option>${[...tagSet].sort().map(t => `<option value="${esc(t)}">${esc(t)}</option>`).join('')}</select>` : ''}
     <button class="small ghost" id="sel-all">Select all shown</button>
     <button class="small ghost" id="sel-clear">Clear</button>`;
@@ -504,6 +516,8 @@ function renderSelbar() {
     for (const id of ids) { const b = state.books[id]; b.appTags = b.appTags.filter(x => x !== t); }
     save(); render(); toast(`Removed "${t}" from ${ids.length} book${ids.length === 1 ? '' : 's'}.`);
   };
+  $('#sel-genre').onchange = e => { const g = e.target.value; if (!g) return; addGenre(ids, g); toast(`Added "${g}" to ${ids.length} book${ids.length === 1 ? '' : 's'}.`); };
+  const ug = $('#sel-ungenre'); if (ug) ug.onchange = e => { const g = e.target.value; if (!g) return; removeGenre(ids, g); toast(`Removed "${g}" from ${ids.length} book${ids.length === 1 ? '' : 's'}.`); };
   $('#sel-kind').onchange = e => { const k = e.target.value; if (!k) return; setKind(ids, k); toast(`Marked ${ids.length} book${ids.length === 1 ? '' : 's'} as ${k}.`); };
   $('#sel-all').onclick = selectAllShown;
   $('#sel-clear').onclick = clearSelection;
@@ -547,7 +561,6 @@ function sortFolder(id, key) {
     pages: (a, b) => (B[a].pages || 1e9) - (B[b].pages || 1e9),
     pagesDesc: (a, b) => (B[b].pages || 0) - (B[a].pages || 0),
     added: (a, b) => B[b].added.localeCompare(B[a].added),
-    rating: (a, b) => (B[b].rating || 0) - (B[a].rating || 0),
     goodreads: (a, b) => B[a].grPos - B[b].grPos,
     shuffle: () => Math.random() - 0.5,
   }[key];
@@ -749,8 +762,10 @@ async function resolveKind(b) {
   const t = norm(title), a = lastWord(author);
   // 1. Open Library: subjects, plus Dewey / Library of Congress class codes (exact edition first, then the work)
   const codes = [];
+  let netFail = false;
   const olSubjects = async params => {
     const ol = await fetchJson(`https://openlibrary.org/search.json?${params}&limit=3&fields=subject,title,author_name,ddc,lcc`);
+    if (!ol || typeof ol !== 'object') netFail = true;
     const docs = (ol && ol.docs) || [];
     const out = [];
     for (const d of docs) if (!params.startsWith('isbn') ? norm(d.title || '').startsWith(t.split(' ').slice(0, 2).join(' ')) && (!a || norm((d.author_name || []).join(' ')).includes(a)) : true) {
@@ -760,25 +775,37 @@ async function resolveKind(b) {
     return out.slice(0, 60);
   };
   const isbn = b.isbn13 || b.isbn;
+  const clean = list => list.filter(x => !/^(nyt|award|place|time|people):/i.test(x)).slice(0, 40);
   let subj = isbn ? await olSubjects(`isbn=${isbn}`) : [];
+  const own = clean(subj);
+  let more = [];
   let kind = classifyGenres(subj, false);                       // explicit labels and strong keywords only
-  if (kind === '?') { const s2 = await olSubjects(`title=${q(title)}&author=${q(author)}`); if (s2.length) { subj = subj.concat(s2); kind = classifyGenres(subj, false); } }
+  // Search by title too when the book's own record is unclassified or thin
+  if (kind === '?' || subj.length < 6) { const s2 = await olSubjects(`title=${q(title)}&author=${q(author)}`); if (s2.length) { more = clean(s2.filter(x => !subj.includes(x))); subj = [...new Set(subj.concat(s2))]; kind = classifyGenres(subj, false); } }
+  const subjects = own.length ? own : more, subjectsMore = own.length ? more : [];
   if (kind === '?' && codes.length) kind = classifyCodes(codes); // Dewey / LC classes
   if (kind === '?') kind = classifyGenres(subj, true);           // weak keywords last
-  if (kind !== '?') return { kind, genres: subj.filter(x => !/^(nyt|award|place|time|people):/i.test(x)).slice(0, 8).concat(subj.length ? [] : codes.slice(0, 2)) };
+  if (kind !== '?') return { kind, subjects, subjectsMore, genres: clean(subj).slice(0, 8).concat(subj.length ? [] : codes.slice(0, 2)) };
   // 2. Apple Books genre taxonomy (throttled)
   const j = await appleFetch(`https://itunes.apple.com/search?term=${q(title + ' ' + author)}&media=ebook&entity=ebook&limit=8`);
   if (j === 'blocked') return { kind: undefined, genres: [] }; // try again later
   const hit = ((j && j.results) || []).find(r => norm(r.trackName).startsWith(t.split(' ').slice(0, 2).join(' ')) && (!a || norm(r.artistName).includes(a)) && !/study guide|summary|workbook/i.test(r.trackName || ''));
   const genres = hit ? (hit.genres || []).filter(x => x !== 'Books') : [];
-  return { kind: classifyGenres(genres), genres: genres.slice(0, 8) };
+  const k3 = classifyGenres(genres);
+  if (k3 === '?' && (netFail || !j)) return { kind: undefined, genres: [] }; // a source didn't answer: try again later
+  return { kind: k3, subjects: genres.length ? genres : subjects, subjectsMore: genres.length ? subjects.concat(subjectsMore) : subjectsMore, genres: genres.slice(0, 8) };
 }
-const kindQueue = []; const kindQueued = new Set(); let activeKinds = 0; const MAX_KINDS = 2;
-let kindUnknownRetry = false;
+const KIND_VERSION = 3;
+const SUBJECTS_VERSION = 2; // bump when the subject data the genre tags use changes shape // bump when the classifier improves, so old "unknown" results are retried
+const kindQueue = []; const kindQueued = new Set(); const kindTries = {}; let activeKinds = 0; const MAX_KINDS = 4;
 function requestKind(id) {
   const b = state.books[id];
-  if (!b || b.kind !== undefined || kindQueued.has(id)) return;
-  kindQueued.add(id); kindQueue.push(id); pumpKinds();
+  if (!b || (b.kind !== undefined && b.subjectsV === SUBJECTS_VERSION) || kindQueued.has(id)) return;
+  kindQueued.add(id); kindQueue.push(id); pumpKinds(); renderGenreProgress();
+}
+// Look up every book that has no genre yet, in shelf order, without waiting for it to scroll into view
+function queueAllKinds() {
+  for (const f of state.folders) for (const id of f.bookIds) requestKind(id);
 }
 function pumpKinds() {
   while (activeKinds < MAX_KINDS && kindQueue.length) {
@@ -786,23 +813,122 @@ function pumpKinds() {
     if (!b) { kindQueued.delete(id); continue; }
     activeKinds++;
     resolveKind(b).then(r => {
-        if (b.kind !== undefined) return;
-        if (r.kind === undefined) { setTimeout(() => requestKind(id), Math.max(5000, appleBlockedUntil - Date.now() + 1000)); return; }
-        b.kind = r.kind; b.genres = r.genres; save(); paintKind(id);
+        if (b.kind !== undefined && b.subjectsV === SUBJECTS_VERSION) return;
+        if (r.kind === undefined) {
+          kindTries[id] = (kindTries[id] || 0) + 1;
+          if (kindTries[id] < 4) { setTimeout(() => requestKind(id), Math.max(15000 * kindTries[id], appleBlockedUntil - Date.now() + 1000)); return; }
+          r = { kind: '?', genres: [], subjects: b.subjects || [], subjectsMore: b.subjectsMore || [] };
+        }
+        const known = b.kind === 'fiction' || b.kind === 'nonfiction';
+        if (!b.kindManual && !(known && r.kind === '?')) { b.kind = r.kind; b.genres = r.genres; b.kindV = KIND_VERSION; } // never downgrade a known genre to unknown
+        b.subjects = r.subjects || []; b.subjectsMore = r.subjectsMore || []; b.subjectsV = SUBJECTS_VERSION;
+        save(); paintKind(id); paintTags(id); genreTagsDirty = true;
       })
-      .catch(() => { if (b.kind === undefined) b.kind = '?'; })
-      .finally(() => { activeKinds--; kindQueued.delete(id); setTimeout(pumpKinds, 250); });
+      .catch(() => { if (b.kind === undefined) { b.kind = '?'; b.kindV = KIND_VERSION; } if (!b.subjects) b.subjects = []; b.subjectsV = SUBJECTS_VERSION; })
+      .finally(() => { activeKinds--; kindQueued.delete(id); renderGenreProgress(); setTimeout(pumpKinds, 150); });
   }
 }
+let genreTimer = null, genreWasPending = false, genreTagsDirty = false;
+function updateGenreCounts() {
+  const el = $('#genre-progress'); if (!el) return 0;
+  const pending = kindQueue.length + activeKinds;
+  const counts = { fiction: 0, nonfiction: 0, '?': 0 };
+  for (const f of state.folders) for (const id of f.bookIds) { const b = state.books[id]; if (b && b.kind in counts) counts[b.kind]++; }
+  el.textContent = pending ? `Finding genres… ${pending} to go. Genre filters update when this finishes.` : '';
+  const opt = $('#f-kind').options;
+  opt[1].textContent = `Fiction only (${counts.fiction})`;
+  opt[2].textContent = `Nonfiction only (${counts.nonfiction})`;
+  opt[3].textContent = `Genre unknown (${counts['?'] + pending})`;
+  return pending;
+}
+function renderGenreProgress() {
+  clearTimeout(genreTimer);
+  genreTimer = setTimeout(() => {
+    const pending = updateGenreCounts();
+    if (genreTagsDirty) { genreTagsDirty = false; renderSidebar(); }
+    // Refresh a filtered view once lookups finish, not on every result, so the page doesn't jump while you scroll
+    if (!pending && genreWasPending && (state.ui.filters.kind || state.ui.tagFilter.length)) renderMain();
+    genreWasPending = pending > 0;
+  }, 400);
+}
 function setKind(ids, kind) {
-  for (const id of ids) { const b = state.books[id]; b.kind = kind; b.kindManual = true; paintKind(id); }
-  save(); renderMain();
+  for (const id of ids) { const b = state.books[id]; b.kind = kind; b.kindManual = true; paintKind(id); paintTags(id); }
+  save(); render(); renderGenreProgress();
+}
+// Specific genres, worked out from a book's subject list. Fiction genres only apply to fiction, and so on,
+// so a novel with a "psychological" subject is not tagged Self-Help.
+const GENRES = [
+  ['Mystery & Thriller',  'fiction',    /myster|thriller|suspense|detective|crime fiction|fiction, crime|noir|police procedural/i],
+  ['Science Fiction',     'fiction',    /science fiction|sci-fi|dystopia|cyberpunk|space opera|time travel|post-apocalyptic/i],
+  ['Fantasy',             'fiction',    /fantasy|fantastic fiction|magic(al)? realism|fairy tales|sword and sorcery/i],
+  ['Horror',              'fiction',    /horror|ghost stories|gothic|supernatural|vampires|haunted houses|occult fiction/i],
+  ['Romance',             'fiction',    /romance fiction|fiction, romance|love stories|romantic suspense|romantic comedy/i],
+  ['Historical Fiction',  'fiction',    /historical fiction|fiction, historical/i],
+  ['Literary Fiction',    'fiction',    /literary fiction|fiction, literary|psychological fiction|fiction, psychological|domestic fiction/i],
+  ['Short Stories',       'fiction',    /short stories|short story/i],
+  ['Graphic Novels',      'fiction',    /graphic novels?$|comics & graphic novels|^comics$/i],
+  ['Classics',            'fiction',    /^classics$|classic literature|classical literature/i],
+  ['Young Adult',         'fiction',    /young adult/i],
+  ['Humor',               'both',       /^humou?r$|humorous fiction|fiction, humorous|satire|wit and humor|comic fiction/i],
+  ['Biography & Memoir',  'nonfiction', /biograph|memoir|autobiograph|personal narratives/i],
+  ['History',             'nonfiction', /(^|[^a-z])history(?! and criticism)|historical(?! fiction)/i],
+  ['Science & Nature',    'nonfiction', /(?<!political |social |library |computer |management )\bscience\b|(?<!human )\bnature\b(?! of)|biology|physics|ecology|medicine|natural history|neuro|evolution|environment|animal|climat|birds/i],
+  ['Philosophy & Religion','nonfiction',/philosoph|religio|spiritual|buddhis|christian|theolog|\bzen\b|stoic/i],
+  ['Psychology & Self-Help','nonfiction',/psycholog|self-help|personal development|habits|happiness|mind & body|mental health/i],
+  ['Business & Leadership','nonfiction',/business|leadership|management|economics|organizational|commerce|marketing|advertising/i],
+  ['Politics & Society',  'nonfiction', /politic|social conditions|social aspects|sociology|current events|race relations|racism|democracy|government|immigra/i],
+  ['True Crime',          'nonfiction', /true crime|murder investigation|serial murder|criminal investigation|crime, case studies/i],
+  ['Education',           'nonfiction', /\beducation|\bteaching\b|\bschools?\b|\bteachers?\b|classroom/i],
+  ['Writing & Craft',     'nonfiction', /authorship|creative writing|storytelling|rhetoric|\bwriting\b/i],
+  ['Essays',              'nonfiction', /\bessays\b/i],
+  ['Arts & Culture',      'nonfiction', /\barts\b|art history|\bartists?\b|music|motion pictures|\bfilms?\b|popular culture|video games|graphic design/i],
+];
+const GENRE_NAMES = GENRES.map(g => g[0]);
+const MAX_GENRES = 3;
+// Subjects that say nothing about genre: catch-all labels, reading levels, and French library headings
+const NOISE = /^(ddc|lcc|nyt|award):|^(science|general|fiction|nonfiction|non-fiction|romance)$|^children:|^essence,/i;
+const ADAPTATION = /comics & graphic novels/i;  // subjects from a comic adaptation, filed with the original novel
+const MIN_SCORE = { 'Graphic Novels': 2 };      // one adaptation subject isn't enough to call a book a graphic novel
+function scoreGenres(subjects, kind) {
+  const subj = (subjects || []).filter(x => !NOISE.test(x));
+  return GENRES.map(([name, fam, re], i) => {
+    if (fam !== 'both' && fam !== kind) return { name, i, n: 0 };
+    const pool = name === 'Graphic Novels' ? subj : subj.filter(x => !ADAPTATION.test(x));
+    return { name, i, n: pool.filter(x => re.test(x)).length };
+  }).filter(g => g.n >= (MIN_SCORE[g.name] || 1));
+}
+function autoGenres(b) {
+  if (b.kind !== 'fiction' && b.kind !== 'nonfiction') return [];
+  // The book's own record first; search-by-title results (which can include adaptations and other works) only as a fallback
+  let scored = scoreGenres(b.subjects || b.genres, b.kind);
+  if (!scored.length) scored = scoreGenres(b.subjectsMore, b.kind);
+  return scored.sort((x, y) => y.n - x.n || x.i - y.i).slice(0, MAX_GENRES).map(g => g.name);
+}
+function genreTagsOf(b) {
+  const removed = b.genreRemoved || [];
+  const out = autoGenres(b).filter(g => !removed.includes(g));
+  for (const g of b.genreAdded || []) if (!out.includes(g)) out.push(g);
+  return out.sort((x, y) => GENRE_NAMES.indexOf(x) - GENRE_NAMES.indexOf(y));
+}
+function allTagsOf(b) { return [...b.shelfTags, ...b.appTags, ...genreTagsOf(b)]; }
+function addGenre(ids, g) {
+  for (const id of ids) { const b = state.books[id]; b.genreRemoved = (b.genreRemoved || []).filter(x => x !== g); if (!genreTagsOf(b).includes(g)) b.genreAdded = [...(b.genreAdded || []), g]; }
+  save(); render();
+}
+function removeGenre(ids, g) {
+  for (const id of ids) { const b = state.books[id]; b.genreAdded = (b.genreAdded || []).filter(x => x !== g); if (autoGenres(b).includes(g) && !(b.genreRemoved || []).includes(g)) b.genreRemoved = [...(b.genreRemoved || []), g]; }
+  save(); render();
 }
 const kindLabel = b => b.kind === 'fiction' ? 'Fiction' : b.kind === 'nonfiction' ? 'Nonfiction' : '';
 function metaHtml(b) {
   const parts = [b.year, b.pages ? b.pages + ' pp' : null].filter(Boolean).map(esc);
   if (kindLabel(b)) parts.push(`<span class="kind" title="${esc((b.genres || []).join(', ') || (b.kindManual ? 'Set by you' : ''))}">${kindLabel(b)}</span>`);
   return parts.join(' · ');
+}
+function paintTags(id, cardArg) {
+  const card = cardArg || cardCache.get(id); if (!card) return;
+  const b = state.books[id];
+  card.querySelector('.tags').innerHTML = [...genreTagsOf(b).map(t => `<span class="tag genre">${esc(t)}</span>`), ...b.shelfTags.map(t => `<span class="tag">${esc(t)}</span>`), ...b.appTags.map(t => `<span class="tag app">${esc(t)}</span>`)].join('');
 }
 function paintKind(id) {
   const card = cardCache.get(id); if (!card) return;
@@ -831,7 +957,7 @@ function coverEl(b) {
 function hueOf(s) { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) % 360; return h; }
 
 const io = new IntersectionObserver(entries => {
-  for (const e of entries) if (e.isIntersecting) { requestCover(e.target.dataset.id); requestKind(e.target.dataset.id); io.unobserve(e.target); }
+  for (const e of entries) if (e.isIntersecting) { requestCover(e.target.dataset.id); io.unobserve(e.target); }
 }, { rootMargin: '500px' });
 
 /* ---------- Rendering ---------- */
@@ -840,7 +966,7 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;'
 
 function filtersActive() {
   const f = state.ui.filters;
-  return !!(f.kind || f.pmin !== '' || f.pmax !== '' || f.ymin !== '' || f.ymax !== '' || f.rmin !== '' || f.nocover);
+  return !!(f.kind || f.pmin !== '' || f.pmax !== '' || f.ymin !== '' || f.ymax !== '' || f.nocover);
 }
 function anyFilterActive() { return !!(state.ui.search.trim() || state.ui.tagFilter.length || filtersActive()); }
 function clearAllFilters() { state.ui.search = ''; state.ui.tagFilter = []; state.ui.filters = defaultState().ui.filters; save(); render(); }
@@ -849,17 +975,16 @@ function visibleIds(folder) {
   const tags = state.ui.tagFilter;
   const f = state.ui.filters;
   const num = v => v === '' || v === null || v === undefined ? null : +v;
-  const pmin = num(f.pmin), pmax = num(f.pmax), ymin = num(f.ymin), ymax = num(f.ymax), rmin = num(f.rmin);
+  const pmin = num(f.pmin), pmax = num(f.pmax), ymin = num(f.ymin), ymax = num(f.ymax);
   return folder.bookIds.filter(id => {
     const b = state.books[id]; if (!b) return false;
     if (s && !(b.title.toLowerCase().includes(s) || b.authors.toLowerCase().includes(s))) return false;
-    if (tags.length && !tags.some(t => b.shelfTags.includes(t) || b.appTags.includes(t))) return false;
+    if (tags.length && !tags.some(t => allTagsOf(b).includes(t))) return false;
     if (f.kind) { const k = b.kind === 'fiction' || b.kind === 'nonfiction' ? b.kind : '?'; if (k !== f.kind) return false; }
     if (pmin !== null && !(b.pages >= pmin)) return false;
     if (pmax !== null && !(b.pages !== null && b.pages <= pmax)) return false;
     if (ymin !== null && !(b.year >= ymin)) return false;
     if (ymax !== null && !(b.year !== null && b.year <= ymax)) return false;
-    if (rmin !== null && !(b.rating >= rmin)) return false;
     if (f.nocover && b.cover && b.cover !== 'none') return false;
     return true;
   });
@@ -869,6 +994,7 @@ function render() {
   renderSidebar();
   renderMain();
   renderSelbar();
+  updateGenreCounts();
 }
 
 function renderSidebar() {
@@ -880,7 +1006,7 @@ function renderSidebar() {
   document.documentElement.style.setProperty('--cover-w', state.ui.coverW + 'px');
   if ($('#search').value !== state.ui.search) $('#search').value = state.ui.search;
   const fl = state.ui.filters;
-  for (const [k, el] of [['kind', '#f-kind'], ['pmin', '#f-pmin'], ['pmax', '#f-pmax'], ['ymin', '#f-ymin'], ['ymax', '#f-ymax'], ['rmin', '#f-rmin']]) { const e = $(el); if (document.activeElement !== e) e.value = fl[k]; }
+  for (const [k, el] of [['kind', '#f-kind'], ['pmin', '#f-pmin'], ['pmax', '#f-pmax'], ['ymin', '#f-ymin'], ['ymax', '#f-ymax']]) { const e = $(el); if (document.activeElement !== e) e.value = fl[k]; }
   $('#f-nocover').checked = !!fl.nocover;
   $('#btn-clear-filters').hidden = !filtersActive();
 
@@ -920,13 +1046,26 @@ function renderSidebar() {
     },
   });
 
-  // Tags
+  // Genres (automatic) and tags (Goodreads shelves + your own)
   const counts = {};
   const kind = {};
+  const gcounts = {};
   for (const f of state.folders) for (const id of f.bookIds) {
     const b = state.books[id]; if (!b) continue;
     for (const t of b.shelfTags) { counts[t] = (counts[t] || 0) + 1; kind[t] = 'shelf'; }
     for (const t of b.appTags) { counts[t] = (counts[t] || 0) + 1; kind[t] = kind[t] || 'app'; }
+    for (const t of genreTagsOf(b)) gcounts[t] = (gcounts[t] || 0) + 1;
+  }
+  const gEl = $('#genre-list'); gEl.innerHTML = '';
+  const gnames = GENRE_NAMES.filter(g => gcounts[g]);
+  if (!gnames.length) gEl.innerHTML = '<span class="tag empty">Genres appear here as books are looked up.</span>';
+  for (const t of gnames) {
+    const el = document.createElement('span');
+    el.className = 'tag genre' + (state.ui.tagFilter.includes(t) ? ' on' : '');
+    el.innerHTML = `${esc(t)} <span class="n">${gcounts[t]}</span>`;
+    el.title = 'Genre, found automatically. Remove it from a book with the book\'s ⋯ menu.';
+    el.onclick = () => { const tf = state.ui.tagFilter; state.ui.tagFilter = tf.includes(t) ? tf.filter(x => x !== t) : [...tf, t]; save(); render(); };
+    gEl.appendChild(el);
   }
   const tl = $('#tag-list'); tl.innerHTML = '';
   const names = Object.keys(counts).sort();
@@ -943,7 +1082,7 @@ function renderSidebar() {
     };
     tl.appendChild(el);
   }
-  state.ui.tagFilter = state.ui.tagFilter.filter(t => counts[t]);
+  state.ui.tagFilter = state.ui.tagFilter.filter(t => counts[t] || gcounts[t] || (kindQueue.length + activeKinds && GENRE_NAMES.includes(t)));
 
   // Gone
   const gs = $('#gone-section');
@@ -1020,7 +1159,6 @@ function renderMain() {
       <option value="pages">Shortest first</option>
       <option value="pagesDesc">Longest first</option>
       <option value="added">Recently added to Goodreads</option>
-      <option value="rating">Goodreads rating</option>
       <option value="goodreads">Goodreads shelf position</option>
       <option value="shuffle">Shuffle</option>
     </select>
@@ -1098,8 +1236,8 @@ function cardEl(b, pos) {
   }
   card.classList.toggle('selected', selected.has(b.id));
   card.querySelector('.pos').textContent = pos;
-  card.querySelector('.tags').innerHTML = [...b.shelfTags.map(t => `<span class="tag">${esc(t)}</span>`), ...b.appTags.map(t => `<span class="tag app">${esc(t)}</span>`)].join('');
-  if (b.cover === null || b.kind === undefined) io.observe(card);
+  paintTags(b.id, card);
+  if (b.cover === null) io.observe(card);
   return card;
 }
 
@@ -1133,7 +1271,8 @@ function openMenu(anchor, id) {
   hr(); head('Genre' + (kindLabel(b) ? ': ' + kindLabel(b) + (b.kindManual ? ' (set by you)' : '') : ''));
   if (b.kind !== 'fiction') btn('Mark as fiction', () => setKind(group, 'fiction'));
   if (b.kind !== 'nonfiction') btn('Mark as nonfiction', () => setKind(group, 'nonfiction'));
-  btn('Look up genre again', () => { for (const g of group) { const x = state.books[g]; x.kind = undefined; x.kindManual = false; x.genres = []; paintKind(g); kindQueued.delete(g); requestKind(g); } });
+  for (const g of genreTagsOf(b)) btn(`Remove genre "${g}"`, () => removeGenre(group, g));
+  btn('Look up genre again', () => { for (const g of group) { const x = state.books[g]; x.kind = undefined; x.kindManual = false; x.genres = []; x.subjectsV = 0; delete kindTries[g]; paintKind(g); kindQueued.delete(g); requestKind(g); } });
   hr(); head('Tags');
   btn('Add tag…', () => addAppTag(id));
   for (const t of b.appTags) btn(`Remove "${t}"`, () => removeAppTag(id, t));
@@ -1251,7 +1390,7 @@ function exportCsv() {
   for (const f of state.folders) f.bookIds.forEach((id, i) => {
     const b = state.books[id]; if (!b) return;
     rows.push({ Folder: f.name, Position: i + 1, Title: b.title, Author: b.authors, Year: b.year || '', Pages: b.pages || '',
-      Tags: [...b.shelfTags, ...b.appTags].join(', '), Genre: kindLabel(b), 'Genre Details': (b.genres || []).join('; '), 'Goodreads Rating': b.rating || '', ISBN13: b.isbn13, 'Book Id': b.id,
+      Tags: [...b.shelfTags, ...b.appTags].join(', '), Genre: kindLabel(b), Genres: genreTagsOf(b).join(', '), 'Genre Details': (b.genres || []).join('; '), ISBN13: b.isbn13, 'Book Id': b.id,
       'Goodreads URL': `https://www.goodreads.com/book/show/${b.id}` });
   });
   download('GoodOrganizer-order.csv', Papa.unparse(rows), 'text/csv');
@@ -1265,12 +1404,13 @@ $('#size').oninput = e => { state.ui.coverW = +e.target.value; document.document
 $('#search').oninput = e => { state.ui.search = e.target.value; save(); renderMain(); };
 $('#btn-export-csv').onclick = exportCsv;
 const filterInput = (sel, key, isCheck) => { $(sel).oninput = e => { state.ui.filters[key] = isCheck ? e.target.checked : e.target.value; save(); renderMain(); $('#btn-clear-filters').hidden = !filtersActive(); }; };
-filterInput('#f-kind', 'kind'); filterInput('#f-pmin', 'pmin'); filterInput('#f-pmax', 'pmax'); filterInput('#f-ymin', 'ymin'); filterInput('#f-ymax', 'ymax'); filterInput('#f-rmin', 'rmin'); filterInput('#f-nocover', 'nocover', true);
+filterInput('#f-kind', 'kind'); filterInput('#f-pmin', 'pmin'); filterInput('#f-pmax', 'pmax'); filterInput('#f-ymin', 'ymin'); filterInput('#f-ymax', 'ymax'); filterInput('#f-nocover', 'nocover', true);
 $('#f-kind').onchange = $('#f-kind').oninput;
 $('#btn-clear-filters').onclick = () => { state.ui.filters = defaultState().ui.filters; save(); render(); };
 $('#btn-genres').onclick = () => {
-  let n = 0; for (const b of Object.values(state.books)) { if (b.kind === '?' && !b.kindManual) b.kind = undefined; if (b.kind === undefined) { requestKind(b.id); n++; } }
-  toast(n ? `Looking up genres for ${n} books in the background. Fiction or Nonfiction appears on each card as it is found.` : 'Every book already has a genre. Use a card\'s ⋯ menu to look one up again.', 6000);
+  let n = 0; for (const b of Object.values(state.books)) { if (b.kind === '?' && !b.kindManual) { b.kind = undefined; delete kindTries[b.id]; n++; } }
+  queueAllKinds();
+  toast(n ? `Retrying ${n} books with unknown genres.` : 'No unknown genres to retry. Use a book\'s ⋯ menu to change one by hand.', 5000);
 };
 $('#btn-backup').onclick = () => download('GoodOrganizer-backup.json', JSON.stringify(state, null, 1), 'application/json');
 $('#btn-restore').onclick = () => $('#restore-input').click();
@@ -1308,9 +1448,10 @@ document.addEventListener('drop', e => {
 
 load();
 render();
+queueAllKinds();
 
 // Small hook for scripted loading/testing
-window.app = { importCsvText, get state() { return state; }, render, save, moveBook, moveBooks, sortFolder, chooseCover, toggleSelect, selectedIds, setSelectMode, requestKind, resolveKind, classifyGenres, classifyCodes,
+window.app = { importCsvText, get state() { return state; }, render, save, moveBook, moveBooks, sortFolder, chooseCover, toggleSelect, selectedIds, setSelectMode, requestKind, resolveKind, classifyGenres, classifyCodes, queueAllKinds, genreTagsOf, autoGenres, get kindPending() { return kindQueue.length + activeKinds; },
   newFolder(name) { const f = { id: uid(), name, bookIds: [] }; state.folders.push(f); save(); render(); return f.id; } };
 })();
 </script>
