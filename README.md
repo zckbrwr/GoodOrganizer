@@ -6,6 +6,8 @@ Goodreads' shelf position system makes it hard to plan what to read next once yo
 
 It is a single HTML file. There is nothing to install, no account, and no server. Your data never leaves your browser.
 
+**[Open GoodOrganizer in your browser →](https://zckbrwr.github.io/GoodOrganizer/GoodOrganizer.html)**
+
 ## Features
 
 - **Folders with an order.** Every book lives in one folder. Drag covers to reorder them, or drop a cover on a folder name to move it. An "All folders" view shows every folder as a lane so you can drag between them.
@@ -20,7 +22,7 @@ It is a single HTML file. There is nothing to install, no account, and no server
 
 ## How to use it
 
-1. Download [`GoodOrganizer.html`](GoodOrganizer.html) and open it in your browser.
+1. Open the [online version](https://zckbrwr.github.io/GoodOrganizer/GoodOrganizer.html), or download [`GoodOrganizer.html`](GoodOrganizer.html) and open it from your computer.
 2. Export your library from Goodreads:
    - Go to **My Books** on goodreads.com.
    - In the left column under **Tools**, click **Import and export**.
@@ -36,6 +38,7 @@ To update later, export again from Goodreads and load the new file. Everything y
 Everything saves automatically in your browser's local storage for this page. It stays until you clear your browser's site data.
 
 - Each browser keeps its own copy, so use the same browser each time.
+- The online version and a downloaded copy also keep separate data, so pick one and stick with it.
 - Use **Back up (JSON)** to move your setup to another browser or computer, or as insurance. Safari may clear storage for pages you haven't opened in a while.
 - GoodOrganizer cannot write back to Goodreads. Goodreads has no public API, and its import ignores shelf positions. Think of GoodOrganizer as your planning board and Goodreads as the source of what's on your list.
 
