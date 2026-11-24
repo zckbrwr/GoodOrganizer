@@ -1,0 +1,1318 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GoodOrganizer</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.15.2/Sortable.min.js"></script>
+<style>
+:root {
+  --bg: #f6f5f1; --panel: #ffffff; --ink: #1f1d1a; --muted: #6f6a62; --line: #e4e1da;
+  --accent: #b5533c; --accent-ink: #ffffff; --chip: #ece9e1; --chip-ink: #4b463f;
+  --hover: #f0ede6; --shadow: 0 1px 2px rgba(0,0,0,.08), 0 6px 16px rgba(0,0,0,.08);
+  --cover-w: 150px;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #17181a; --panel: #212326; --ink: #ebe8e2; --muted: #9b968d; --line: #33363b;
+    --accent: #d9735a; --accent-ink: #1a1a1a; --chip: #2f3237; --chip-ink: #d3cfc7;
+    --hover: #2a2d31; --shadow: 0 1px 2px rgba(0,0,0,.4), 0 6px 16px rgba(0,0,0,.4);
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  background: var(--bg); color: var(--ink); display: flex; height: 100vh; overflow: hidden;
+  font-size: 14px; line-height: 1.35;
+}
+button, input, select {
+  font: inherit; color: inherit;
+}
+button {
+  background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; cursor: pointer;
+}
+button:hover { background: var(--hover); }
+button.primary { background: var(--accent); color: var(--accent-ink); border-color: transparent; font-weight: 600; }
+button.primary:hover { filter: brightness(1.08); }
+button.ghost { background: transparent; border-color: transparent; padding: 4px 6px; }
+button.ghost:hover { background: var(--hover); }
+button.small { padding: 3px 8px; font-size: 12px; }
+input[type=search], input[type=text], select {
+  background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; width: 100%;
+}
+
+/* Sidebar */
+#sidebar {
+  width: 270px; flex: none; border-right: 1px solid var(--line); background: var(--panel);
+  display: flex; flex-direction: column; overflow-y: auto; padding: 14px 14px 24px;
+  gap: 16px;
+}
+#sidebar h1 { font-size: 17px; margin: 2px 0 0; letter-spacing: -.01em; }
+#sidebar .sub { color: var(--muted); font-size: 12px; margin-top: 2px; }
+.side-section { display: flex; flex-direction: column; gap: 8px; }
+.side-head { display: flex; align-items: center; justify-content: space-between; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); font-weight: 600; }
+.side-row { display: flex; gap: 8px; align-items: center; }
+.side-row > * { flex: 1; }
+label.range { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+input[type=range] { width: 100%; accent-color: var(--accent); }
+
+#folder-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.folder {
+  display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 8px; cursor: pointer;
+  border: 1px solid transparent; user-select: none;
+}
+.folder:hover { background: var(--hover); }
+.folder.active { background: var(--chip); font-weight: 600; }
+.folder.over { border-color: var(--accent); background: var(--hover); }
+.folder .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.folder .count { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.folder .grip { color: var(--line); cursor: grab; font-size: 14px; }
+.folder.all { font-style: italic; }
+.folder .card { display: none; } /* a card dropped on a folder is removed immediately; never show it */
+
+#tag-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.tag {
+  display: inline-flex; align-items: center; gap: 4px; background: var(--chip); color: var(--chip-ink);
+  border-radius: 999px; padding: 2px 9px; font-size: 12px; cursor: pointer; border: 1px solid transparent;
+}
+.tag.on { background: var(--accent); color: var(--accent-ink); }
+.tag.app { border-color: var(--line); background: transparent; }
+.tag.app.on { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+.tag .n { opacity: .7; font-size: 11px; }
+.tag.empty { color: var(--muted); cursor: default; background: transparent; }
+
+.filters .row { display: flex; gap: 6px; align-items: center; font-size: 12px; color: var(--muted); }
+.filters .row > span:first-child { width: 52px; flex: none; }
+.filters input[type=number] { width: 0; flex: 1; padding: 4px 6px; }
+.filters label.row { cursor: pointer; }
+.filters .active-note { font-size: 11px; color: var(--accent); }
+.card .m .kind { opacity: .85; }
+details.gone summary { cursor: pointer; font-size: 12px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .08em; }
+#gone-list { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 12px; }
+#gone-list li { display: flex; gap: 6px; align-items: center; }
+#gone-list .t { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.side-section.tools { gap: 6px; margin-top: auto; }
+.side-section.tools button { text-align: left; }
+.side-section.tools .danger { color: var(--accent); }
+
+/* Main */
+#main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+#toolbar {
+  display: flex; align-items: center; gap: 10px; padding: 12px 20px; border-bottom: 1px solid var(--line);
+  background: var(--panel); flex-wrap: wrap;
+}
+#toolbar h2 { margin: 0; font-size: 18px; letter-spacing: -.01em; }
+#toolbar .count { color: var(--muted); }
+#toolbar .spacer { flex: 1; }
+#toolbar select { width: auto; }
+#content { flex: 1; overflow-y: auto; padding: 18px 20px 60px; }
+
+.grid {
+  display: grid; grid-template-columns: repeat(auto-fill, var(--cover-w)); gap: 18px 14px;
+  justify-content: start; min-height: 120px; align-content: start;
+}
+.lane { margin-bottom: 20px; }
+.lane > .lane-head { cursor: pointer; font-weight: 600; font-size: 15px; margin-bottom: 12px; display: flex; gap: 8px; align-items: center; user-select: none; }
+.lane > .lane-head::before { content: "▸"; color: var(--muted); font-size: 12px; transition: transform .15s; transform: rotate(90deg); }
+.lane.collapsed > .lane-head::before { transform: none; }
+.lane.collapsed > .grid { display: none; }
+.lane > .lane-head .count { color: var(--muted); font-weight: 400; font-size: 13px; }
+.lane .grid { padding: 6px; border: 1px dashed var(--line); border-radius: 10px; min-height: 90px; }
+
+.card {
+  width: var(--cover-w); display: flex; flex-direction: column; gap: 6px; position: relative;
+  font-size: clamp(10px, calc(var(--cover-w) * 0.085), 13.5px); cursor: grab;
+}
+.card:active { cursor: grabbing; }
+.card .cover {
+  width: 100%; aspect-ratio: 2 / 3; border-radius: 6px; overflow: hidden; background: var(--chip);
+  box-shadow: var(--shadow); position: relative;
+}
+.card .cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.card .ph {
+  width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; text-align: center;
+  padding: 10%; color: rgba(255,255,255,.92); background: hsl(var(--h) 38% 42%);
+  font-weight: 600; font-size: 1.05em; line-height: 1.25; word-break: break-word;
+}
+.card .ph.pending { background: var(--chip); color: var(--muted); font-weight: 400; font-size: .9em; }
+.card .pos {
+  position: absolute; top: 6px; left: 6px; background: rgba(0,0,0,.6); color: #fff; font-size: 11px;
+  font-weight: 600; border-radius: 999px; padding: 1px 7px; font-variant-numeric: tabular-nums; pointer-events: none;
+}
+.card .more {
+  position: absolute; top: 4px; right: 4px; width: 24px; height: 24px; padding: 0; border-radius: 999px;
+  background: rgba(0,0,0,.55); color: #fff; border: none; opacity: 0; transition: opacity .12s; font-size: 14px; line-height: 1;
+}
+.card:hover .more, .card .more:focus { opacity: 1; }
+.card .t { font-weight: 600; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.card .a { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card .m { color: var(--muted); font-size: .92em; }
+.card .tags { display: flex; flex-wrap: wrap; gap: 3px; }
+.card .tags:empty { display: none; }
+.card .tags .tag { font-size: .8em; padding: 0 6px; cursor: default; }
+.card { user-select: none; -webkit-user-select: none; }
+.card .chk {
+  position: absolute; right: 6px; bottom: 6px; width: 22px; height: 22px; border-radius: 999px;
+  border: 2px solid rgba(255,255,255,.9); background: rgba(0,0,0,.45); opacity: 0; transition: opacity .12s;
+  display: flex; align-items: center; justify-content: center; color: #fff; font-size: 13px; font-weight: 700; cursor: pointer;
+}
+.card:hover .chk, body.select-mode .card .chk, .card.selected .chk { opacity: 1; }
+.card.selected .chk { background: var(--accent); border-color: var(--accent); }
+.card.selected .chk::after { content: "✓"; }
+.card.selected .cover { outline: 3px solid var(--accent); outline-offset: 1px; }
+.card.selected .t { color: var(--accent); }
+#toolbar button.on { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+#selbar {
+  position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); z-index: 55;
+  background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow);
+  padding: 8px 12px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: center;
+  max-width: min(94vw, 760px); font-size: 13px;
+}
+#selbar .n { font-weight: 600; margin-right: 4px; white-space: nowrap; }
+#selbar select { width: auto; padding: 5px 8px; }
+#selbar .sp { flex: 1; }
+.sortable-ghost { opacity: .35; }
+.sortable-chosen .cover { outline: 2px solid var(--accent); }
+
+/* Empty state */
+.empty {
+  max-width: 560px; margin: 60px auto; text-align: center; color: var(--muted);
+}
+.empty .drop {
+  border: 2px dashed var(--line); border-radius: 14px; padding: 40px 24px; background: var(--panel); margin-bottom: 18px;
+}
+.empty h2 { color: var(--ink); margin: 0 0 8px; }
+.empty ol { text-align: left; display: inline-block; margin: 14px 0 0; padding-left: 20px; }
+body.dragging-file .empty .drop, body.dragging-file #content { outline: 3px dashed var(--accent); outline-offset: -6px; }
+
+/* Menu */
+.menu {
+  position: fixed; z-index: 50; background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+  box-shadow: var(--shadow); min-width: 200px; padding: 6px; font-size: 13px; max-height: 70vh; overflow-y: auto;
+}
+.menu .mh { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); padding: 6px 10px 2px; }
+.menu button { display: block; width: 100%; text-align: left; border: none; background: none; border-radius: 6px; padding: 6px 10px; }
+.menu button:hover { background: var(--hover); }
+.menu hr { border: 0; border-top: 1px solid var(--line); margin: 6px 0; }
+
+/* Cover picker */
+.modal { position: fixed; inset: 0; z-index: 70; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; padding: 20px; }
+.modal-box { background: var(--panel); color: var(--ink); border-radius: 14px; box-shadow: var(--shadow); width: min(900px, 100%); max-height: 90vh; display: flex; flex-direction: column; }
+.modal-head { display: flex; align-items: center; gap: 10px; padding: 14px 18px; border-bottom: 1px solid var(--line); }
+.modal-head h3 { margin: 0; font-size: 15px; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.modal-search { display: flex; gap: 8px; padding: 10px 18px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.modal-search input { flex: 1; min-width: 140px; }
+.modal-body { overflow-y: auto; padding: 16px 18px; }
+.cands { display: grid; grid-template-columns: repeat(auto-fill, 110px); gap: 12px; justify-content: start; }
+.cand { width: 110px; aspect-ratio: 2 / 3; border-radius: 6px; overflow: hidden; background: var(--chip); cursor: pointer; border: 3px solid transparent; box-shadow: var(--shadow); }
+.cand img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.cand:hover { border-color: var(--muted); }
+.cand.current { border-color: var(--accent); }
+.modal-note { color: var(--muted); font-size: 13px; margin: 0 0 12px; }
+
+/* Toast */
+#toast {
+  position: fixed; bottom: 76px; left: 50%; transform: translateX(-50%); z-index: 60;
+  background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 10px; box-shadow: var(--shadow);
+  display: flex; gap: 14px; align-items: center; max-width: min(92vw, 640px); font-size: 13px;
+  opacity: 0; pointer-events: none; transition: opacity .15s;
+}
+#toast.show { opacity: 1; pointer-events: auto; }
+#toast button { background: transparent; color: inherit; border: 1px solid currentColor; padding: 3px 10px; }
+
+@media (max-width: 800px) {
+  body { flex-direction: column; overflow: auto; height: auto; }
+  #sidebar { width: auto; border-right: 0; border-bottom: 1px solid var(--line); max-height: none; }
+  #content { padding: 14px 16px 60px; }
+  .card .more { opacity: 1; }
+}
+</style>
+</head>
+<body>
+<aside id="sidebar">
+  <div>
+    <h1>GoodOrganizer</h1>
+    <div class="sub" id="status-line">No export loaded yet</div>
+  </div>
+
+  <div class="side-section">
+    <button class="primary" id="btn-import">Load Goodreads export (CSV)</button>
+    <input type="file" id="file-input" accept=".csv,text/csv" hidden>
+    <input id="search" type="search" placeholder="Search title or author">
+    <label class="range">Cover size
+      <input type="range" id="size" min="80" max="280" step="2">
+    </label>
+  </div>
+
+  <div class="side-section">
+    <div class="side-head"><span>Folders</span><button class="small" id="btn-new-folder">+ New</button></div>
+    <ul id="folder-list"></ul>
+  </div>
+
+  <div class="side-section">
+    <div class="side-head"><span>Tags</span></div>
+    <div id="tag-list"></div>
+  </div>
+
+  <div class="side-section filters">
+    <div class="side-head"><span>Filters</span><button class="small ghost" id="btn-clear-filters">Clear</button></div>
+    <select id="f-kind">
+      <option value="">Fiction and nonfiction</option>
+      <option value="fiction">Fiction only</option>
+      <option value="nonfiction">Nonfiction only</option>
+      <option value="?">Genre not known yet</option>
+    </select>
+    <div class="row"><span>Pages</span><input type="number" id="f-pmin" placeholder="min" min="0"><span>to</span><input type="number" id="f-pmax" placeholder="max" min="0"></div>
+    <div class="row"><span>Year</span><input type="number" id="f-ymin" placeholder="from"><span>to</span><input type="number" id="f-ymax" placeholder="to"></div>
+    <div class="row"><span>Rating</span><span>at least</span><input type="number" id="f-rmin" placeholder="e.g. 4" min="0" max="5" step="0.1"></div>
+    <label class="row"><input type="checkbox" id="f-nocover"> Missing a cover</label>
+  </div>
+
+  <details class="gone" id="gone-section" hidden>
+    <summary>Left your shelf (<span id="gone-count">0</span>)</summary>
+    <ul id="gone-list"></ul>
+  </details>
+
+  <div class="side-section tools">
+    <div class="side-head"><span>Tools</span></div>
+    <button id="btn-export-csv">Export order as CSV</button>
+    <button id="btn-backup">Back up (JSON)</button>
+    <button id="btn-restore">Restore backup (JSON)</button>
+    <input type="file" id="restore-input" accept=".json,application/json" hidden>
+    <button id="btn-retry-covers">Retry missing covers</button>
+    <button id="btn-genres">Look up genres for all books</button>
+    <button id="btn-reset" class="danger">Reset everything…</button>
+  </div>
+</aside>
+
+<main id="main">
+  <div id="toolbar"></div>
+  <div id="content"></div>
+</main>
+
+<div id="selbar" hidden></div>
+<div id="toast"></div>
+
+<script>
+(() => {
+'use strict';
+
+/* ---------- State ---------- */
+const KEY = 'gr-organizer-v1';
+const UNSORTED = 'unsorted';
+let state = defaultState();
+
+function defaultState() {
+  return {
+    version: 1,
+    books: {},                       // id -> book
+    folders: [{ id: UNSORTED, name: 'Unsorted', bookIds: [] }],
+    gone: [],                        // ids of books that left the to-read shelf
+    ui: { coverW: 150, folder: UNSORTED, tagFilter: [], search: '', collapsed: {}, filters: { kind: '', pmin: '', pmax: '', ymin: '', ymax: '', rmin: '', nocover: false } },
+    lastImport: null,
+  };
+}
+
+function load() {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (!raw) return;
+    const s = JSON.parse(raw);
+    if (s && s.version === 1 && s.books && Array.isArray(s.folders)) {
+      state = Object.assign(defaultState(), s);
+      state.ui = Object.assign(defaultState().ui, s.ui || {});
+      state.ui.filters = Object.assign(defaultState().ui.filters, (s.ui && s.ui.filters) || {});
+      if (!state.folders.find(f => f.id === UNSORTED)) state.folders.unshift({ id: UNSORTED, name: 'Unsorted', bookIds: [] });
+    }
+  } catch (e) { console.warn('Could not load saved state', e); }
+}
+
+let saveTimer = null;
+function save() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    try { localStorage.setItem(KEY, JSON.stringify(state)); }
+    catch (e) { toast('Could not save: ' + e.message); }
+  }, 250);
+}
+
+const folderById = id => state.folders.find(f => f.id === id);
+const folderOf = bookId => state.folders.find(f => f.bookIds.includes(bookId));
+const uid = () => 'f' + Math.random().toString(36).slice(2, 9);
+
+/* ---------- Goodreads CSV import ---------- */
+const cleanIsbn = s => (s || '').replace(/[^0-9Xx]/g, '');
+
+function parseRow(r) {
+  const pos = /to-read \(#(\d+)\)/.exec(r['Bookshelves with positions'] || '');
+  const shelves = (r['Bookshelves'] || '').split(',').map(s => s.trim()).filter(s => s && s !== 'to-read');
+  const authors = [r['Author'], r['Additional Authors']].filter(Boolean).join(', ').replace(/\s+/g, ' ');
+  return {
+    id: String(r['Book Id']).trim(),
+    title: (r['Title'] || '').trim(),
+    author: (r['Author'] || '').replace(/\s+/g, ' ').trim(),
+    authors,
+    isbn: cleanIsbn(r['ISBN']),
+    isbn13: cleanIsbn(r['ISBN13']),
+    pages: parseInt(r['Number of Pages'], 10) || null,
+    year: parseInt(r['Original Publication Year'], 10) || parseInt(r['Year Published'], 10) || null,
+    rating: parseFloat(r['Average Rating']) || null,
+    added: (r['Date Added'] || '').trim(),
+    grPos: pos ? parseInt(pos[1], 10) : Infinity,
+    shelfTags: shelves,
+  };
+}
+
+function importCsvText(text) {
+  const parsed = Papa.parse(text, { header: true, skipEmptyLines: true });
+  if (!parsed.data.length || !('Exclusive Shelf' in parsed.data[0])) {
+    toast('That does not look like a Goodreads export (no "Exclusive Shelf" column).');
+    return;
+  }
+  const rows = parsed.data.filter(r => (r['Exclusive Shelf'] || '').trim() === 'to-read').map(parseRow);
+  rows.sort((a, b) => a.grPos - b.grPos);
+  const seen = new Set();
+  const added = [], restored = [];
+  const unsorted = folderById(UNSORTED);
+
+  for (const b of rows) {
+    seen.add(b.id);
+    const existing = state.books[b.id];
+    if (existing) {
+      // keep folder, order, appTags, cover; refresh metadata and shelf tags
+      Object.assign(existing, b, { appTags: existing.appTags || [], cover: existing.cover ?? null });
+      if (!folderOf(b.id)) {           // was in "gone" or orphaned: bring it back
+        state.gone = state.gone.filter(x => x !== b.id);
+        unsorted.bookIds.push(b.id);
+        restored.push(b.id);
+      }
+    } else {
+      state.books[b.id] = Object.assign(b, { appTags: [], cover: null });
+      unsorted.bookIds.push(b.id);
+      added.push(b.id);
+    }
+  }
+
+  // Books no longer on the to-read shelf
+  const gone = [];
+  for (const f of state.folders) {
+    for (const id of [...f.bookIds]) {
+      if (!seen.has(id)) {
+        f.bookIds = f.bookIds.filter(x => x !== id);
+        if (!state.gone.includes(id)) state.gone.push(id);
+        gone.push(id);
+      }
+    }
+  }
+
+  state.lastImport = { when: new Date().toISOString(), total: rows.length, added: added.length, gone: gone.length };
+  cardCache.clear();
+  save();
+  render();
+
+  const parts = [`${rows.length} to-read books loaded.`];
+  if (added.length) parts.push(`${added.length} new → Unsorted.`);
+  if (restored.length) parts.push(`${restored.length} back on your shelf → Unsorted.`);
+  if (gone.length) parts.push(`${gone.length} left your shelf (see sidebar).`);
+  if (!added.length && !gone.length && !restored.length && Object.keys(state.books).length) parts.push('No changes since last time.');
+  toast(parts.join(' '), 7000);
+}
+
+function readFile(file, cb) {
+  const fr = new FileReader();
+  fr.onload = () => cb(fr.result);
+  fr.readAsText(file);
+}
+
+/* ---------- Book operations ---------- */
+function moveBook(id, toFolderId, beforeId /* id to insert before, or null for end */) {
+  const from = folderOf(id);
+  if (from) from.bookIds = from.bookIds.filter(x => x !== id);
+  const to = folderById(toFolderId);
+  if (!to) return;
+  let idx = beforeId ? to.bookIds.indexOf(beforeId) : -1;
+  if (idx < 0) to.bookIds.push(id); else to.bookIds.splice(idx, 0, id);
+  save();
+}
+
+// Move several books (kept in their current relative order) into one folder
+function moveBooks(ids, toFolderId, beforeId) {
+  const order = [];
+  for (const f of state.folders) for (const id of f.bookIds) if (ids.includes(id)) order.push(id);
+  for (const id of order) { const f = folderOf(id); if (f) f.bookIds = f.bookIds.filter(x => x !== id); }
+  const to = folderById(toFolderId); if (!to) return;
+  let idx = beforeId && !ids.includes(beforeId) ? to.bookIds.indexOf(beforeId) : -1;
+  if (idx < 0) to.bookIds.push(...order); else to.bookIds.splice(idx, 0, ...order);
+  save();
+}
+
+/* ---------- Selection ---------- */
+const selected = new Set();
+let selectMode = false, anchorId = null;
+
+function setSelected(id, on) {
+  if (on) selected.add(id); else selected.delete(id);
+  const card = cardCache.get(id); if (card) card.classList.toggle('selected', on);
+}
+function toggleSelect(id) { setSelected(id, !selected.has(id)); anchorId = id; renderSelbar(); }
+function clearSelection() { for (const id of [...selected]) setSelected(id, false); anchorId = null; renderSelbar(); }
+function setSelectMode(on) { selectMode = on; document.body.classList.toggle('select-mode', on); const b = $('#select-mode'); if (b) b.classList.toggle('on', on); if (!on) clearSelection(); }
+function rangeSelect(card) {
+  const grid = card.closest('.grid');
+  const ids = [...grid.querySelectorAll('.card')].map(c => c.dataset.id);
+  const a = ids.indexOf(anchorId), b = ids.indexOf(card.dataset.id);
+  if (a < 0) { toggleSelect(card.dataset.id); return; }
+  for (const id of ids.slice(Math.min(a, b), Math.max(a, b) + 1)) setSelected(id, true);
+  renderSelbar();
+}
+function selectAllShown() {
+  for (const c of document.querySelectorAll('#content .card')) setSelected(c.dataset.id, true);
+  renderSelbar();
+}
+const selectedIds = () => [...selected].filter(id => state.books[id] && folderOf(id));
+
+function renderSelbar() {
+  const bar = $('#selbar');
+  const ids = selectedIds();
+  if (!ids.length) { bar.hidden = true; bar.innerHTML = ''; return; }
+  bar.hidden = false;
+  const tagSet = new Set(); for (const id of ids) for (const t of state.books[id].appTags) tagSet.add(t);
+  bar.innerHTML = `
+    <span class="n">${ids.length} selected</span>
+    <select id="sel-move"><option value="">Move to folder…</option>${state.folders.map(f => `<option value="${f.id}">${esc(f.name)}</option>`).join('')}<option value="__new">+ New folder…</option></select>
+    <button class="small" id="sel-tag">Add tag…</button>
+    <select id="sel-kind"><option value="">Mark genre…</option><option value="fiction">Fiction</option><option value="nonfiction">Nonfiction</option></select>
+    ${tagSet.size ? `<select id="sel-untag"><option value="">Remove tag…</option>${[...tagSet].sort().map(t => `<option value="${esc(t)}">${esc(t)}</option>`).join('')}</select>` : ''}
+    <button class="small ghost" id="sel-all">Select all shown</button>
+    <button class="small ghost" id="sel-clear">Clear</button>`;
+  $('#sel-move').onchange = e => {
+    let fid = e.target.value; if (!fid) return;
+    if (fid === '__new') { const name = (prompt('Folder name') || '').trim(); if (!name) { e.target.value = ''; return; } const f = { id: uid(), name, bookIds: [] }; state.folders.push(f); fid = f.id; }
+    const n = ids.length; moveBooks(ids, fid, null); clearSelection(); render();
+    toast(`Moved ${n} book${n === 1 ? '' : 's'} to "${folderById(fid).name}".`);
+  };
+  $('#sel-tag').onclick = () => {
+    const t = (prompt(`Add a tag to ${ids.length} book${ids.length === 1 ? '' : 's'}`) || '').trim().toLowerCase(); if (!t) return;
+    for (const id of ids) { const b = state.books[id]; if (!b.appTags.includes(t) && !b.shelfTags.includes(t)) b.appTags.push(t); }
+    save(); render(); toast(`Tagged ${ids.length} book${ids.length === 1 ? '' : 's'} "${t}".`);
+  };
+  const un = $('#sel-untag'); if (un) un.onchange = e => {
+    const t = e.target.value; if (!t) return;
+    for (const id of ids) { const b = state.books[id]; b.appTags = b.appTags.filter(x => x !== t); }
+    save(); render(); toast(`Removed "${t}" from ${ids.length} book${ids.length === 1 ? '' : 's'}.`);
+  };
+  $('#sel-kind').onchange = e => { const k = e.target.value; if (!k) return; setKind(ids, k); toast(`Marked ${ids.length} book${ids.length === 1 ? '' : 's'} as ${k}.`); };
+  $('#sel-all').onclick = selectAllShown;
+  $('#sel-clear').onclick = clearSelection;
+}
+
+function addFolder() {
+  const name = (prompt('Folder name') || '').trim();
+  if (!name) return;
+  const f = { id: uid(), name, bookIds: [] };
+  state.folders.push(f);
+  state.ui.folder = f.id;
+  save(); render();
+}
+
+function renameFolder(id) {
+  const f = folderById(id);
+  const name = (prompt('Rename folder', f.name) || '').trim();
+  if (!name) return;
+  f.name = name; save(); render();
+}
+
+function deleteFolder(id) {
+  const f = folderById(id);
+  if (!f || id === UNSORTED) return;
+  if (!confirm(`Delete folder "${f.name}"? Its ${f.bookIds.length} books go back to Unsorted.`)) return;
+  folderById(UNSORTED).bookIds.push(...f.bookIds);
+  state.folders = state.folders.filter(x => x.id !== id);
+  if (state.ui.folder === id) state.ui.folder = UNSORTED;
+  save(); render();
+}
+
+function sortFolder(id, key) {
+  const f = folderById(id);
+  const before = [...f.bookIds];
+  const B = state.books;
+  const cmp = {
+    title: (a, b) => B[a].title.localeCompare(B[b].title),
+    author: (a, b) => lastName(B[a].author).localeCompare(lastName(B[b].author)) || B[a].author.localeCompare(B[b].author),
+    year: (a, b) => (B[a].year || 9999) - (B[b].year || 9999),
+    yearDesc: (a, b) => (B[b].year || 0) - (B[a].year || 0),
+    pages: (a, b) => (B[a].pages || 1e9) - (B[b].pages || 1e9),
+    pagesDesc: (a, b) => (B[b].pages || 0) - (B[a].pages || 0),
+    added: (a, b) => B[b].added.localeCompare(B[a].added),
+    rating: (a, b) => (B[b].rating || 0) - (B[a].rating || 0),
+    goodreads: (a, b) => B[a].grPos - B[b].grPos,
+    shuffle: () => Math.random() - 0.5,
+  }[key];
+  if (!cmp) return;
+  f.bookIds.sort(cmp);
+  save(); render();
+  toast(`Sorted "${f.name}".`, 6000, { label: 'Undo', fn: () => { f.bookIds = before; save(); render(); } });
+}
+const lastName = a => (a || '').trim().split(' ').pop();
+
+function addAppTag(id) {
+  const t = (prompt('Add tag') || '').trim().toLowerCase();
+  if (!t) return;
+  const b = state.books[id];
+  if (!b.appTags.includes(t) && !b.shelfTags.includes(t)) b.appTags.push(t);
+  save(); render();
+}
+function removeAppTag(id, t) {
+  const b = state.books[id];
+  b.appTags = b.appTags.filter(x => x !== t);
+  save(); render();
+}
+
+function restoreGone(id) {
+  state.gone = state.gone.filter(x => x !== id);
+  folderById(UNSORTED).bookIds.push(id);
+  save(); render();
+}
+function forgetGone(id) {
+  state.gone = state.gone.filter(x => x !== id);
+  delete state.books[id];
+  save(); render();
+}
+
+/* ---------- Covers ---------- */
+const coverQueue = []; const queued = new Set(); let activeLookups = 0; const MAX_LOOKUPS = 4;
+
+function requestCover(id) {
+  const b = state.books[id];
+  if (!b || b.cover !== null || queued.has(id)) return;
+  queued.add(id); coverQueue.push(id); pumpCovers();
+}
+function pumpCovers() {
+  while (activeLookups < MAX_LOOKUPS && coverQueue.length) {
+    const id = coverQueue.shift();
+    const b = state.books[id];
+    if (!b) { queued.delete(id); continue; }
+    activeLookups++;
+    resolveCover(b).then(url => {
+      b.cover = url || 'none'; save(); paintCover(id);
+    }).catch(() => { b.cover = 'none'; paintCover(id); })
+      .finally(() => { activeLookups--; queued.delete(id); setTimeout(pumpCovers, 150); });
+  }
+}
+
+function imgOk(url, ms = 9000) {
+  return new Promise(res => {
+    const im = new Image();
+    const t = setTimeout(() => { im.src = ''; res(false); }, ms);
+    im.onload = () => { clearTimeout(t); res(im.naturalWidth > 1); };
+    im.onerror = () => { clearTimeout(t); res(false); };
+    im.src = url;
+  });
+}
+async function fetchJson(url, ms = 15000) {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), ms);
+  try {
+    const r = await fetch(url, { signal: ctl.signal });
+    if (r.status === 429 || r.status === 403) return r.status;
+    if (!r.ok) return null;
+    return await r.json();
+  } catch { return null; } finally { clearTimeout(t); }
+}
+const cleanTitle = t => t.replace(/\s*\(.*?\)\s*/g, ' ').split(':')[0].replace(/\s+/g, ' ').trim();
+const q = encodeURIComponent;
+
+let googleBlocked = false; // Google Books rate-limits keyless requests; stop asking once it does
+async function googleCover(query) {
+  if (googleBlocked) return null;
+  const j = await fetchJson(`https://www.googleapis.com/books/v1/volumes?q=${query}&maxResults=1&fields=items(volumeInfo/imageLinks)`);
+  if (j === 429) { googleBlocked = true; return null; }
+  return googleThumb(j);
+}
+async function olSearchCover(params) {
+  const ol = await fetchJson(`https://openlibrary.org/search.json?${params}&limit=5&fields=cover_i`);
+  const doc = ol && ol.docs && ol.docs.find(d => d.cover_i);
+  if (!doc) return null;
+  const url = `https://covers.openlibrary.org/b/id/${doc.cover_i}-L.jpg?default=false`;
+  return (await imgOk(url)) ? url : null;
+}
+function isbn10Of(b) {
+  if (b.isbn && b.isbn.length === 10) return b.isbn;
+  const i = b.isbn13;
+  if (!i || i.length !== 13 || !i.startsWith('978')) return null;
+  const core = i.slice(3, 12);
+  let sum = 0; for (let k = 0; k < 9; k++) sum += (10 - k) * +core[k];
+  const chk = (11 - sum % 11) % 11;
+  return core + (chk === 10 ? 'X' : chk);
+}
+const amazonCoverUrl = isbn10 => `https://images-na.ssl-images-amazon.com/images/P/${isbn10}.01.LZZZZZZZ.jpg`;
+
+let appleNext = 0, appleBlockedUntil = 0;
+async function appleFetch(url) {
+  if (Date.now() < appleBlockedUntil) return 'blocked';
+  const wait = appleNext - Date.now();
+  appleNext = Math.max(appleNext, Date.now()) + 3300;
+  if (wait > 0) await new Promise(r => setTimeout(r, wait));
+  const j = await fetchJson(url);
+  if (j === 429 || j === 403) { appleBlockedUntil = Date.now() + 60000; return 'blocked'; }
+  return j;
+}
+const lastWord = s => (s || '').trim().toLowerCase().split(/\s+/).pop();
+const norm = s => (s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+async function appleCandidates(title, author) {
+  const j = await appleFetch(`https://itunes.apple.com/search?term=${q(title + ' ' + author)}&media=ebook&entity=ebook&limit=12`);
+  const results = (j && j.results) || [];
+  const t = norm(title), a = lastWord(author);
+  return results
+    .filter(r => r.artworkUrl100 && !/study guide|summary|workbook|analysis/i.test(r.trackName || ''))
+    .filter(r => norm(r.trackName).startsWith(t.split(' ').slice(0, 3).join(' ')) && (!a || norm(r.artistName).includes(a)))
+    .map(r => r.artworkUrl100.replace(/\/\d+x\d+bb\.jpg$/, '/600x600bb.jpg'));
+}
+
+async function resolveCover(b) {
+  const isbns = [b.isbn13, b.isbn].filter(Boolean);
+  const title = cleanTitle(b.title), author = b.author;
+  // 1. Open Library cover by ISBN
+  for (const isbn of isbns) {
+    const url = `https://covers.openlibrary.org/b/isbn/${isbn}-L.jpg?default=false`;
+    if (await imgOk(url)) return url;
+  }
+  // 2. Amazon product image by ISBN-10 (returns a 1x1 pixel when missing)
+  const i10 = isbn10Of(b);
+  if (i10 && await imgOk(amazonCoverUrl(i10))) return amazonCoverUrl(i10);
+  // 3. Open Library search by ISBN (other editions' covers)
+  for (const isbn of isbns) { const u = await olSearchCover(`isbn=${isbn}`); if (u) return u; }
+  // 4. Open Library search by title + author
+  const u4 = await olSearchCover(`title=${q(title)}&author=${q(author)}`); if (u4) return u4;
+  // 5. Apple Books by title + author (good for Kindle-only editions with no ISBN)
+  const apple = await appleCandidates(title, author);
+  for (const u of apple.slice(0, 2)) if (await imgOk(u)) return u;
+  // 6. Google Books, best effort (rate-limits keyless requests on some networks)
+  for (const isbn of isbns) { const g = await googleCover(`isbn:${isbn}`); if (g) return g; }
+  const g2 = await googleCover(`intitle:${q('"' + title + '"')}+inauthor:${q('"' + author + '"')}`); if (g2) return g2;
+  return null;
+}
+function googleThumb(j) {
+  const il = j && j.items && j.items[0] && j.items[0].volumeInfo && j.items[0].volumeInfo.imageLinks;
+  if (!il) return null;
+  let u = il.thumbnail || il.smallThumbnail;
+  if (!u) return null;
+  return u.replace(/^http:/, 'https:').replace('&edge=curl', '');
+}
+
+/* ---------- Genre (fiction / nonfiction) ---------- */
+const NONF_RE = /non-?fiction|literary criticism|true crime|biograph|memoir|autobiograph|history|histor|science|nature|business|finance|self-help|self-development|self-improvement|health|mind & body|politic|social|religion|spiritual|travel|cook|computer|technical|arts|music|sports|reference|parenting|philosophy|essays|psychology|education|law|medical|economics|journalism|sociology|language|mathematics|management|leadership|guide|study|textbook|anthropolog|current events/i;
+const FIC_RE = /fiction|novel|literary|mystery|mysteries|thriller|suspense|sci-fi|fantasy|romance|horror|short stories|graphic novel|comics|western|dystopia|fairy tales|legends/i;
+const HARD_NONF = /non-?fiction|literary criticism|true crime|biograph|memoir|autobiograph/i;
+function classifyGenres(genres, weak = true) {
+  const g = (genres || []).map(x => String(x).toLowerCase()).filter(x => x && x !== 'books');
+  if (!g.length) return '?';
+  // An explicit "fiction" / "nonfiction" label is decisive
+  const sayNonf = g.filter(x => /non-?fiction/.test(x) || (HARD_NONF.test(x) && !/\bfiction\b/.test(x))).length;
+  const sayFic = g.filter(x => /\bfiction\b/.test(x) && !/non-?fiction/.test(x)).length;
+  if (sayNonf !== sayFic) return sayNonf > sayFic ? 'nonfiction' : 'fiction';
+  const fic = g.filter(x => FIC_RE.test(x) && !HARD_NONF.test(x)).length;
+  const nonf = g.filter(x => HARD_NONF.test(x)).length;
+  if (fic && !nonf) return 'fiction';
+  if (nonf && !fic) return 'nonfiction';
+  if (fic && nonf) return fic > nonf ? 'fiction' : 'nonfiction';
+  return weak && g.some(x => NONF_RE.test(x)) ? 'nonfiction' : '?';
+}
+// Library classification codes: Dewey 8x3 = fiction in that language; LC PZ and PS/PR/PT/PQ author numbers = literature (nearly always fiction on a reading list)
+function classifyCodes(codes) {
+  let fic = 0, nonf = 0;
+  for (const c of codes) {
+    const v = c.slice(4).trim().toUpperCase();
+    if (c.startsWith('ddc:')) {
+      if (/^8\d3/.test(v) || /^89\d\.\d*3/.test(v) || /^\[?FIC\]?$/.test(v)) fic++;
+      else if (/^8\d[12]/.test(v)) { /* poetry, drama: unknown */ }
+      else nonf++;
+    } else {
+      const m = /^([A-Z]{1,2})-?\s*(\d+)?/.exec(v); if (!m) continue;
+      const cls = m[1], num = +(m[2] || 0);
+      if (cls === 'PZ') fic++;
+      else if (/^P[SRTQGHJKL]$/.test(cls) && num >= 700) fic++;   // national literatures, individual authors
+      else if (cls[0] === 'P') { /* linguistics, classical, criticism: unknown */ }
+      else nonf++;
+    }
+  }
+  if (fic && !nonf) return 'fiction';
+  if (nonf && !fic) return 'nonfiction';
+  if (fic && nonf) return fic > nonf ? 'fiction' : 'nonfiction';
+  return '?';
+}
+async function resolveKind(b) {
+  const title = cleanTitle(b.title), author = b.author;
+  const t = norm(title), a = lastWord(author);
+  // 1. Open Library: subjects, plus Dewey / Library of Congress class codes (exact edition first, then the work)
+  const codes = [];
+  const olSubjects = async params => {
+    const ol = await fetchJson(`https://openlibrary.org/search.json?${params}&limit=3&fields=subject,title,author_name,ddc,lcc`);
+    const docs = (ol && ol.docs) || [];
+    const out = [];
+    for (const d of docs) if (!params.startsWith('isbn') ? norm(d.title || '').startsWith(t.split(' ').slice(0, 2).join(' ')) && (!a || norm((d.author_name || []).join(' ')).includes(a)) : true) {
+      out.push(...(d.subject || []));
+      codes.push(...(d.ddc || []).map(x => 'ddc:' + x), ...(d.lcc || []).map(x => 'lcc:' + x));
+    }
+    return out.slice(0, 60);
+  };
+  const isbn = b.isbn13 || b.isbn;
+  let subj = isbn ? await olSubjects(`isbn=${isbn}`) : [];
+  let kind = classifyGenres(subj, false);                       // explicit labels and strong keywords only
+  if (kind === '?') { const s2 = await olSubjects(`title=${q(title)}&author=${q(author)}`); if (s2.length) { subj = subj.concat(s2); kind = classifyGenres(subj, false); } }
+  if (kind === '?' && codes.length) kind = classifyCodes(codes); // Dewey / LC classes
+  if (kind === '?') kind = classifyGenres(subj, true);           // weak keywords last
+  if (kind !== '?') return { kind, genres: subj.filter(x => !/^(nyt|award|place|time|people):/i.test(x)).slice(0, 8).concat(subj.length ? [] : codes.slice(0, 2)) };
+  // 2. Apple Books genre taxonomy (throttled)
+  const j = await appleFetch(`https://itunes.apple.com/search?term=${q(title + ' ' + author)}&media=ebook&entity=ebook&limit=8`);
+  if (j === 'blocked') return { kind: undefined, genres: [] }; // try again later
+  const hit = ((j && j.results) || []).find(r => norm(r.trackName).startsWith(t.split(' ').slice(0, 2).join(' ')) && (!a || norm(r.artistName).includes(a)) && !/study guide|summary|workbook/i.test(r.trackName || ''));
+  const genres = hit ? (hit.genres || []).filter(x => x !== 'Books') : [];
+  return { kind: classifyGenres(genres), genres: genres.slice(0, 8) };
+}
+const kindQueue = []; const kindQueued = new Set(); let activeKinds = 0; const MAX_KINDS = 2;
+let kindUnknownRetry = false;
+function requestKind(id) {
+  const b = state.books[id];
+  if (!b || b.kind !== undefined || kindQueued.has(id)) return;
+  kindQueued.add(id); kindQueue.push(id); pumpKinds();
+}
+function pumpKinds() {
+  while (activeKinds < MAX_KINDS && kindQueue.length) {
+    const id = kindQueue.shift(); const b = state.books[id];
+    if (!b) { kindQueued.delete(id); continue; }
+    activeKinds++;
+    resolveKind(b).then(r => {
+        if (b.kind !== undefined) return;
+        if (r.kind === undefined) { setTimeout(() => requestKind(id), Math.max(5000, appleBlockedUntil - Date.now() + 1000)); return; }
+        b.kind = r.kind; b.genres = r.genres; save(); paintKind(id);
+      })
+      .catch(() => { if (b.kind === undefined) b.kind = '?'; })
+      .finally(() => { activeKinds--; kindQueued.delete(id); setTimeout(pumpKinds, 250); });
+  }
+}
+function setKind(ids, kind) {
+  for (const id of ids) { const b = state.books[id]; b.kind = kind; b.kindManual = true; paintKind(id); }
+  save(); renderMain();
+}
+const kindLabel = b => b.kind === 'fiction' ? 'Fiction' : b.kind === 'nonfiction' ? 'Nonfiction' : '';
+function metaHtml(b) {
+  const parts = [b.year, b.pages ? b.pages + ' pp' : null].filter(Boolean).map(esc);
+  if (kindLabel(b)) parts.push(`<span class="kind" title="${esc((b.genres || []).join(', ') || (b.kindManual ? 'Set by you' : ''))}">${kindLabel(b)}</span>`);
+  return parts.join(' · ');
+}
+function paintKind(id) {
+  const card = cardCache.get(id); if (!card) return;
+  card.querySelector('.m').innerHTML = metaHtml(state.books[id]);
+}
+
+function paintCover(id) {
+  document.querySelectorAll(`.card[data-id="${id}"] .cover`).forEach(el => {
+    const b = state.books[id];
+    el.querySelector('img, .ph')?.replaceWith(coverEl(b));
+  });
+}
+function coverEl(b) {
+  if (b.cover && b.cover !== 'none') {
+    const img = document.createElement('img');
+    img.src = b.cover; img.alt = ''; img.loading = 'lazy'; img.draggable = false;
+    img.onerror = () => { b.cover = 'none'; save(); paintCover(b.id); };
+    return img;
+  }
+  const ph = document.createElement('div');
+  ph.className = 'ph' + (b.cover === null ? ' pending' : '');
+  ph.style.setProperty('--h', hueOf(b.title));
+  ph.textContent = b.cover === null ? 'Finding cover…' : b.title;
+  return ph;
+}
+function hueOf(s) { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) % 360; return h; }
+
+const io = new IntersectionObserver(entries => {
+  for (const e of entries) if (e.isIntersecting) { requestCover(e.target.dataset.id); requestKind(e.target.dataset.id); io.unobserve(e.target); }
+}, { rootMargin: '500px' });
+
+/* ---------- Rendering ---------- */
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+function filtersActive() {
+  const f = state.ui.filters;
+  return !!(f.kind || f.pmin !== '' || f.pmax !== '' || f.ymin !== '' || f.ymax !== '' || f.rmin !== '' || f.nocover);
+}
+function anyFilterActive() { return !!(state.ui.search.trim() || state.ui.tagFilter.length || filtersActive()); }
+function clearAllFilters() { state.ui.search = ''; state.ui.tagFilter = []; state.ui.filters = defaultState().ui.filters; save(); render(); }
+function visibleIds(folder) {
+  const s = state.ui.search.trim().toLowerCase();
+  const tags = state.ui.tagFilter;
+  const f = state.ui.filters;
+  const num = v => v === '' || v === null || v === undefined ? null : +v;
+  const pmin = num(f.pmin), pmax = num(f.pmax), ymin = num(f.ymin), ymax = num(f.ymax), rmin = num(f.rmin);
+  return folder.bookIds.filter(id => {
+    const b = state.books[id]; if (!b) return false;
+    if (s && !(b.title.toLowerCase().includes(s) || b.authors.toLowerCase().includes(s))) return false;
+    if (tags.length && !tags.some(t => b.shelfTags.includes(t) || b.appTags.includes(t))) return false;
+    if (f.kind) { const k = b.kind === 'fiction' || b.kind === 'nonfiction' ? b.kind : '?'; if (k !== f.kind) return false; }
+    if (pmin !== null && !(b.pages >= pmin)) return false;
+    if (pmax !== null && !(b.pages !== null && b.pages <= pmax)) return false;
+    if (ymin !== null && !(b.year >= ymin)) return false;
+    if (ymax !== null && !(b.year !== null && b.year <= ymax)) return false;
+    if (rmin !== null && !(b.rating >= rmin)) return false;
+    if (f.nocover && b.cover && b.cover !== 'none') return false;
+    return true;
+  });
+}
+
+function render() {
+  renderSidebar();
+  renderMain();
+  renderSelbar();
+}
+
+function renderSidebar() {
+  const total = state.folders.reduce((n, f) => n + f.bookIds.length, 0);
+  $('#status-line').textContent = total
+    ? `${total} books · last import ${state.lastImport ? new Date(state.lastImport.when).toLocaleDateString() : '—'}`
+    : 'No export loaded yet';
+  $('#size').value = state.ui.coverW;
+  document.documentElement.style.setProperty('--cover-w', state.ui.coverW + 'px');
+  if ($('#search').value !== state.ui.search) $('#search').value = state.ui.search;
+  const fl = state.ui.filters;
+  for (const [k, el] of [['kind', '#f-kind'], ['pmin', '#f-pmin'], ['pmax', '#f-pmax'], ['ymin', '#f-ymin'], ['ymax', '#f-ymax'], ['rmin', '#f-rmin']]) { const e = $(el); if (document.activeElement !== e) e.value = fl[k]; }
+  $('#f-nocover').checked = !!fl.nocover;
+  $('#btn-clear-filters').hidden = !filtersActive();
+
+  // Folders
+  const ul = $('#folder-list');
+  ul.innerHTML = '';
+  const all = document.createElement('li');
+  all.className = 'folder all' + (state.ui.folder === 'all' ? ' active' : '');
+  all.innerHTML = `<span class="name">All folders</span><span class="count">${state.folders.length}</span>`;
+  all.onclick = () => { state.ui.folder = 'all'; save(); render(); };
+  ul.appendChild(all);
+  for (const f of state.folders) {
+    const li = document.createElement('li');
+    li.className = 'folder' + (f.id === state.ui.folder ? ' active' : '');
+    li.dataset.folder = f.id;
+    li.innerHTML = `<span class="grip" title="Drag to reorder folders">⋮</span><span class="name">${esc(f.name)}</span><span class="count">${f.bookIds.length}</span>`;
+    li.onclick = () => { state.ui.folder = f.id; save(); render(); };
+    li.ondblclick = () => renameFolder(f.id);
+    ul.appendChild(li);
+    // Drop target for cards
+    new Sortable(li, {
+      group: { name: 'books', pull: false, put: true }, sort: false, draggable: '.card',
+      onAdd(evt) {
+        const id = evt.item.dataset.id; evt.item.remove();
+        const ids = selected.has(id) ? selectedIds() : [id];
+        moveBooks(ids, f.id, null); if (selected.has(id)) clearSelection(); render();
+        toast(ids.length > 1 ? `Moved ${ids.length} books to "${f.name}".` : `Moved to "${f.name}".`);
+      },
+    });
+  }
+  new Sortable(ul, {
+    group: 'folders', handle: '.grip', draggable: '.folder:not(.all)', animation: 150,
+    onEnd() {
+      const order = [...ul.querySelectorAll('.folder[data-folder]')].map(li => li.dataset.folder);
+      state.folders.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+      save(); render();
+    },
+  });
+
+  // Tags
+  const counts = {};
+  const kind = {};
+  for (const f of state.folders) for (const id of f.bookIds) {
+    const b = state.books[id]; if (!b) continue;
+    for (const t of b.shelfTags) { counts[t] = (counts[t] || 0) + 1; kind[t] = 'shelf'; }
+    for (const t of b.appTags) { counts[t] = (counts[t] || 0) + 1; kind[t] = kind[t] || 'app'; }
+  }
+  const tl = $('#tag-list'); tl.innerHTML = '';
+  const names = Object.keys(counts).sort();
+  if (!names.length) tl.innerHTML = '<span class="tag empty">No tags yet. Goodreads shelves become tags; add your own from a book\'s ⋯ menu.</span>';
+  for (const t of names) {
+    const el = document.createElement('span');
+    el.className = 'tag ' + kind[t] + (state.ui.tagFilter.includes(t) ? ' on' : '');
+    el.innerHTML = `${esc(t)} <span class="n">${counts[t]}</span>`;
+    el.title = kind[t] === 'shelf' ? 'Goodreads shelf' : 'Your tag';
+    el.onclick = () => {
+      const tf = state.ui.tagFilter;
+      state.ui.tagFilter = tf.includes(t) ? tf.filter(x => x !== t) : [...tf, t];
+      save(); render();
+    };
+    tl.appendChild(el);
+  }
+  state.ui.tagFilter = state.ui.tagFilter.filter(t => counts[t]);
+
+  // Gone
+  const gs = $('#gone-section');
+  gs.hidden = !state.gone.length;
+  $('#gone-count').textContent = state.gone.length;
+  const gl = $('#gone-list'); gl.innerHTML = '';
+  for (const id of state.gone) {
+    const b = state.books[id]; if (!b) continue;
+    const li = document.createElement('li');
+    li.innerHTML = `<span class="t" title="${esc(b.title)}">${esc(b.title)}</span><button class="small">Restore</button><button class="small ghost" title="Forget this book">✕</button>`;
+    li.querySelectorAll('button')[0].onclick = () => restoreGone(id);
+    li.querySelectorAll('button')[1].onclick = () => forgetGone(id);
+    gl.appendChild(li);
+  }
+}
+
+function renderMain() {
+  const tb = $('#toolbar'), content = $('#content');
+  content.innerHTML = ''; tb.innerHTML = '';
+  const total = Object.keys(state.books).length - state.gone.length;
+
+  if (!total) {
+    tb.innerHTML = '<h2>Welcome</h2>';
+    content.innerHTML = `
+      <div class="empty">
+        <div class="drop">
+          <h2>Drop your Goodreads export here</h2>
+          <div>or use <b>Load Goodreads export</b> in the sidebar.</div>
+        </div>
+        <div>To get the file from Goodreads:</div>
+        <ol>
+          <li>Open <b>My Books</b> on goodreads.com.</li>
+          <li>In the left column under <b>Tools</b>, click <b>Import and export</b>.</li>
+          <li>Click <b>Export Library</b>, wait a moment, then download the CSV.</li>
+        </ol>
+        <div style="margin-top:14px">Only the <b>to-read</b> shelf is loaded. Load a new export any time: your folders, order and tags are kept, and new books land in Unsorted.</div>
+      </div>`;
+    return;
+  }
+
+  const filtering = anyFilterActive();
+  const filterNote = filtering ? ` <button class="small ghost" id="clear-filter">clear filters</button>` : '';
+
+  if (state.ui.folder === 'all') {
+    tb.innerHTML = `<h2>All folders</h2><span class="count">${total} books</span>${filterNote}<span class="spacer"></span><span class="count">Drag books between folders</span><button class="small" id="select-mode" title="Click books to select them. Or Cmd/Ctrl-click and Shift-click any time.">Select</button>`;
+    $('#select-mode').onclick = () => setSelectMode(!selectMode);
+    $('#select-mode').classList.toggle('on', selectMode);
+    const cfa = $('#clear-filter'); if (cfa) cfa.onclick = clearAllFilters;
+    for (const f of state.folders) {
+      const ids = visibleIds(f);
+      const d = document.createElement('section');
+      d.className = 'lane' + (state.ui.collapsed[f.id] ? ' collapsed' : '');
+      d.innerHTML = `<div class="lane-head">${esc(f.name)} <span class="count">${ids.length}${ids.length !== f.bookIds.length ? ' of ' + f.bookIds.length : ''}</span></div>`;
+      d.querySelector('.lane-head').onclick = () => { d.classList.toggle('collapsed'); state.ui.collapsed[f.id] = d.classList.contains('collapsed'); save(); };
+      d.appendChild(gridFor(f, ids));
+      content.appendChild(d);
+    }
+    return;
+  }
+
+  const f = folderById(state.ui.folder) || folderById(UNSORTED);
+  state.ui.folder = f.id;
+  const ids = visibleIds(f);
+  tb.innerHTML = `
+    <h2>${esc(f.name)}</h2>
+    <span class="count">${ids.length}${ids.length !== f.bookIds.length ? ' of ' + f.bookIds.length : ''} books</span>${filterNote}
+    <span class="spacer"></span>
+    <select id="sort-select">
+      <option value="">Sort folder…</option>
+      <option value="title">Title A→Z</option>
+      <option value="author">Author last name</option>
+      <option value="year">Year, oldest first</option>
+      <option value="yearDesc">Year, newest first</option>
+      <option value="pages">Shortest first</option>
+      <option value="pagesDesc">Longest first</option>
+      <option value="added">Recently added to Goodreads</option>
+      <option value="rating">Goodreads rating</option>
+      <option value="goodreads">Goodreads shelf position</option>
+      <option value="shuffle">Shuffle</option>
+    </select>
+    <button class="small" id="select-mode" title="Click books to select them. Or Cmd/Ctrl-click and Shift-click any time.">Select</button>
+    <button class="small" id="rename-folder">Rename</button>
+    ${f.id !== UNSORTED ? '<button class="small" id="delete-folder">Delete</button>' : ''}`;
+  $('#select-mode').onclick = () => setSelectMode(!selectMode);
+  $('#select-mode').classList.toggle('on', selectMode);
+  $('#sort-select').onchange = e => { if (e.target.value) sortFolder(f.id, e.target.value); };
+  $('#rename-folder').onclick = () => renameFolder(f.id);
+  const del = $('#delete-folder'); if (del) del.onclick = () => deleteFolder(f.id);
+  const cf = $('#clear-filter'); if (cf) cf.onclick = clearAllFilters;
+
+  if (!ids.length) {
+    const p = document.createElement('div'); p.className = 'empty';
+    p.innerHTML = f.bookIds.length ? 'No books match the current filter.' : 'This folder is empty. Drag books here from another folder, or drop a book on its name in the sidebar.';
+    content.appendChild(p);
+    content.appendChild(gridFor(f, ids)); // still a drop target
+    return;
+  }
+  content.appendChild(gridFor(f, ids));
+}
+
+function gridFor(folder, ids) {
+  const g = document.createElement('div');
+  g.className = 'grid'; g.dataset.folder = folder.id;
+  for (const id of ids) g.appendChild(cardEl(state.books[id], folder.bookIds.indexOf(id) + 1));
+  new Sortable(g, {
+    group: 'books', animation: 150, draggable: '.card', ghostClass: 'sortable-ghost', chosenClass: 'sortable-chosen',
+    onMove(evt) {
+      document.querySelectorAll('.folder.over').forEach(el => el.classList.remove('over'));
+      if (evt.to.classList.contains('folder')) evt.to.classList.add('over');
+    },
+    onEnd(evt) {
+      document.querySelectorAll('.folder.over').forEach(el => el.classList.remove('over'));
+      if (!evt.to.classList.contains('grid')) return; // handled by folder onAdd
+      const id = evt.item.dataset.id;
+      const toId = evt.to.dataset.folder;
+      const ids = selected.has(id) ? selectedIds() : [id];
+      let next = evt.item.nextElementSibling;
+      while (next && (!next.classList.contains('card') || ids.includes(next.dataset.id))) next = next.nextElementSibling;
+      const beforeId = next ? next.dataset.id : null;
+      if (ids.length === 1 && evt.from === evt.to && beforeId === null && evt.oldIndex === evt.newIndex) return;
+      moveBooks(ids, toId, beforeId);
+      if (evt.from !== evt.to && selected.has(id)) clearSelection();
+      render();
+      if (evt.from !== evt.to) toast(ids.length > 1 ? `Moved ${ids.length} books to "${folderById(toId).name}".` : `Moved to "${folderById(toId).name}".`);
+    },
+  });
+  return g;
+}
+
+const cardCache = new Map(); // id -> card element, reused across renders so covers don't reload
+function cardEl(b, pos) {
+  let card = cardCache.get(b.id);
+  if (!card) {
+    card = document.createElement('div');
+    card.className = 'card'; card.dataset.id = b.id;
+    card.innerHTML = `
+      <div class="cover"><span class="pos"></span><button class="more" title="Options" aria-label="Options">⋯</button><span class="chk" title="Select"></span></div>
+      <div class="t" title="${esc(b.title)}">${esc(b.title)}</div>
+      <div class="a" title="${esc(b.authors)}">${esc(b.authors)}</div>
+      <div class="m">${metaHtml(b)}</div>
+      <div class="tags"></div>`;
+    card.querySelector('.cover').prepend(coverEl(b));
+    card.querySelector('.more').onclick = e => { e.stopPropagation(); openMenu(e.currentTarget, b.id); };
+    card.querySelector('.chk').onclick = e => { e.stopPropagation(); if (e.shiftKey) rangeSelect(card); else toggleSelect(b.id); };
+    card.onclick = e => {
+      if (e.target.closest('.more')) return;
+      if (e.shiftKey) rangeSelect(card);
+      else if (selectMode || e.metaKey || e.ctrlKey) toggleSelect(b.id);
+    };
+    card.oncontextmenu = e => { e.preventDefault(); openMenu(e, b.id); };
+    cardCache.set(b.id, card);
+  }
+  card.classList.toggle('selected', selected.has(b.id));
+  card.querySelector('.pos').textContent = pos;
+  card.querySelector('.tags').innerHTML = [...b.shelfTags.map(t => `<span class="tag">${esc(t)}</span>`), ...b.appTags.map(t => `<span class="tag app">${esc(t)}</span>`)].join('');
+  if (b.cover === null || b.kind === undefined) io.observe(card);
+  return card;
+}
+
+/* ---------- Card menu ---------- */
+let menuEl = null;
+function closeMenu() { if (menuEl) { menuEl.remove(); menuEl = null; } }
+document.addEventListener('click', e => { if (menuEl && !menuEl.contains(e.target)) closeMenu(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeMenu(); if (selected.size) clearSelection(); } });
+window.addEventListener('scroll', closeMenu, true);
+
+function openMenu(anchor, id) {
+  closeMenu();
+  const b = state.books[id], cur = folderOf(id);
+  const m = document.createElement('div'); m.className = 'menu';
+  const btn = (label, fn) => { const x = document.createElement('button'); x.textContent = label; x.onclick = () => { closeMenu(); fn(); }; m.appendChild(x); };
+  const head = t => { const x = document.createElement('div'); x.className = 'mh'; x.textContent = t; m.appendChild(x); };
+  const hr = () => m.appendChild(document.createElement('hr'));
+
+  head('Position');
+  btn('Move to top', () => { moveBook(id, cur.id, cur.bookIds[0]); render(); });
+  btn('Move to bottom', () => { moveBook(id, cur.id, null); render(); });
+  hr(); head('Move to folder');
+  const group = selected.has(id) ? selectedIds() : [id];
+  if (group.length > 1) head(`${group.length} selected`);
+  for (const f of state.folders) if (f !== cur || group.length > 1) btn(f.name, () => { moveBooks(group, f.id, null); clearSelection(); render(); toast(group.length > 1 ? `Moved ${group.length} books to "${f.name}".` : `Moved to "${f.name}".`); });
+  btn('+ New folder…', () => {
+    const name = (prompt('Folder name') || '').trim(); if (!name) return;
+    const f = { id: uid(), name, bookIds: [] }; state.folders.push(f);
+    moveBook(id, f.id, null); render();
+  });
+  hr(); head('Genre' + (kindLabel(b) ? ': ' + kindLabel(b) + (b.kindManual ? ' (set by you)' : '') : ''));
+  if (b.kind !== 'fiction') btn('Mark as fiction', () => setKind(group, 'fiction'));
+  if (b.kind !== 'nonfiction') btn('Mark as nonfiction', () => setKind(group, 'nonfiction'));
+  btn('Look up genre again', () => { for (const g of group) { const x = state.books[g]; x.kind = undefined; x.kindManual = false; x.genres = []; paintKind(g); kindQueued.delete(g); requestKind(g); } });
+  hr(); head('Tags');
+  btn('Add tag…', () => addAppTag(id));
+  for (const t of b.appTags) btn(`Remove "${t}"`, () => removeAppTag(id, t));
+  hr();
+  btn('Open on Goodreads', () => window.open(`https://www.goodreads.com/book/show/${id}`, '_blank'));
+  btn('Choose a different cover…', () => chooseCover(id));
+  btn('Retry cover lookup', () => { b.cover = null; save(); paintCover(id); queued.delete(id); requestCover(id); });
+
+  document.body.appendChild(m); menuEl = m;
+  const x = anchor.clientX ?? anchor.getBoundingClientRect().left;
+  const y = anchor.clientY ?? anchor.getBoundingClientRect().bottom;
+  const r = m.getBoundingClientRect();
+  m.style.left = Math.min(x, window.innerWidth - r.width - 8) + 'px';
+  m.style.top = Math.min(y, window.innerHeight - r.height - 8) + 'px';
+}
+
+/* ---------- Cover picker ---------- */
+// Returns [{thumb, full, source}] from Amazon, Apple Books and Open Library
+async function coverCandidates(title, author, b) {
+  const out = [], seen = new Set();
+  const add = (thumb, full, source) => { if (full && !seen.has(full)) { seen.add(full); out.push({ thumb, full, source }); } };
+  const i10 = b && isbn10Of(b);
+  if (i10) add(amazonCoverUrl(i10), amazonCoverUrl(i10), 'Amazon');
+  const [apple, ol] = await Promise.all([
+    appleCandidates(title, author),
+    fetchJson(`https://openlibrary.org/search.json?title=${q(title)}&author=${q(author)}&limit=6&fields=key,cover_i`),
+  ]);
+  for (const u of apple) add(u.replace('/600x600bb.jpg', '/200x200bb.jpg'), u, 'Apple Books');
+  const docs = (ol && ol.docs) || [];
+  const olAdd = id => { if (id > 0) add(`https://covers.openlibrary.org/b/id/${id}-M.jpg?default=false`, `https://covers.openlibrary.org/b/id/${id}-L.jpg`, 'Open Library'); };
+  for (const d of docs) olAdd(d.cover_i);
+  for (const d of docs.slice(0, 4)) {
+    if (!d.key) continue;
+    const ed = await fetchJson(`https://openlibrary.org${d.key}/editions.json?limit=100`);
+    for (const e of (ed && ed.entries) || []) for (const c of e.covers || []) olAdd(c);
+    if (out.length >= 70) break;
+  }
+  return out.slice(0, 70);
+}
+
+function chooseCover(id) {
+  const b = state.books[id];
+  const modal = document.createElement('div'); modal.className = 'modal';
+  modal.innerHTML = `
+    <div class="modal-box">
+      <div class="modal-head"><h3>Choose a cover for “${esc(b.title)}”</h3><button class="small" data-close>Close</button></div>
+      <div class="modal-search">
+        <input type="text" data-title placeholder="Title" value="${esc(cleanTitle(b.title))}">
+        <input type="text" data-author placeholder="Author" value="${esc(b.author)}">
+        <button data-search>Search</button>
+      </div>
+      <div class="modal-search">
+        <input type="url" data-url placeholder="Or paste an image address (URL) from any website">
+        <button data-use-url>Use URL</button>
+      </div>
+      <div class="modal-body"><p class="modal-note">Looking for editions…</p><div class="cands"></div></div>
+    </div>`;
+  const close = () => modal.remove();
+  modal.querySelector('[data-close]').onclick = close;
+  modal.onclick = e => { if (e.target === modal) close(); };
+  const esc_ = e => { if (e.key === 'Escape') { close(); document.removeEventListener('keydown', esc_); } };
+  document.addEventListener('keydown', esc_);
+  const note = modal.querySelector('.modal-note'), cands = modal.querySelector('.cands');
+
+  const pick = url => { b.cover = url; save(); paintCover(id); close(); toast('Cover updated.'); };
+
+  async function search() {
+    cands.innerHTML = ''; note.textContent = 'Looking for editions…';
+    const list = await coverCandidates(modal.querySelector('[data-title]').value.trim(), modal.querySelector('[data-author]').value.trim(), b);
+    if (!modal.isConnected) return;
+    if (!list.length) { note.textContent = 'No covers found for that title and author. Try a shorter title, or paste an image URL.'; return; }
+    note.textContent = `${list.length} candidate${list.length === 1 ? '' : 's'} from Amazon, Apple Books and Open Library. Click one to use it.`;
+    for (const c of list) {
+      const el = document.createElement('div');
+      el.className = 'cand' + (b.cover === c.full ? ' current' : '');
+      el.title = c.source;
+      const img = document.createElement('img');
+      img.src = c.thumb; img.alt = ''; img.loading = 'lazy';
+      img.onload = () => { if (img.naturalWidth <= 1) el.remove(); };
+      img.onerror = () => el.remove();
+      el.appendChild(img);
+      el.onclick = () => pick(c.full);
+      cands.appendChild(el);
+    }
+  }
+  modal.querySelector('[data-search]').onclick = search;
+  modal.querySelectorAll('[data-title],[data-author]').forEach(i => i.onkeydown = e => { if (e.key === 'Enter') search(); });
+  modal.querySelector('[data-use-url]').onclick = async () => {
+    const u = modal.querySelector('[data-url]').value.trim();
+    if (!/^https?:\/\//i.test(u)) { toast('Paste a full image address starting with http:// or https://'); return; }
+    if (await imgOk(u)) pick(u); else toast('That address did not load as an image.');
+  };
+  document.body.appendChild(modal);
+  search();
+}
+
+/* ---------- Toast ---------- */
+let toastTimer = null;
+function toast(msg, ms = 3500, action) {
+  const t = $('#toast');
+  t.innerHTML = `<span>${esc(msg)}</span>`;
+  if (action) { const b = document.createElement('button'); b.textContent = action.label; b.onclick = () => { action.fn(); t.classList.remove('show'); }; t.appendChild(b); }
+  t.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), ms);
+}
+
+/* ---------- Export / backup ---------- */
+function download(name, text, type) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+function exportCsv() {
+  const rows = [];
+  for (const f of state.folders) f.bookIds.forEach((id, i) => {
+    const b = state.books[id]; if (!b) return;
+    rows.push({ Folder: f.name, Position: i + 1, Title: b.title, Author: b.authors, Year: b.year || '', Pages: b.pages || '',
+      Tags: [...b.shelfTags, ...b.appTags].join(', '), Genre: kindLabel(b), 'Genre Details': (b.genres || []).join('; '), 'Goodreads Rating': b.rating || '', ISBN13: b.isbn13, 'Book Id': b.id,
+      'Goodreads URL': `https://www.goodreads.com/book/show/${b.id}` });
+  });
+  download('GoodOrganizer-order.csv', Papa.unparse(rows), 'text/csv');
+}
+
+/* ---------- Wiring ---------- */
+$('#btn-import').onclick = () => $('#file-input').click();
+$('#file-input').onchange = e => { const f = e.target.files[0]; if (f) readFile(f, importCsvText); e.target.value = ''; };
+$('#btn-new-folder').onclick = addFolder;
+$('#size').oninput = e => { state.ui.coverW = +e.target.value; document.documentElement.style.setProperty('--cover-w', state.ui.coverW + 'px'); save(); };
+$('#search').oninput = e => { state.ui.search = e.target.value; save(); renderMain(); };
+$('#btn-export-csv').onclick = exportCsv;
+const filterInput = (sel, key, isCheck) => { $(sel).oninput = e => { state.ui.filters[key] = isCheck ? e.target.checked : e.target.value; save(); renderMain(); $('#btn-clear-filters').hidden = !filtersActive(); }; };
+filterInput('#f-kind', 'kind'); filterInput('#f-pmin', 'pmin'); filterInput('#f-pmax', 'pmax'); filterInput('#f-ymin', 'ymin'); filterInput('#f-ymax', 'ymax'); filterInput('#f-rmin', 'rmin'); filterInput('#f-nocover', 'nocover', true);
+$('#f-kind').onchange = $('#f-kind').oninput;
+$('#btn-clear-filters').onclick = () => { state.ui.filters = defaultState().ui.filters; save(); render(); };
+$('#btn-genres').onclick = () => {
+  let n = 0; for (const b of Object.values(state.books)) { if (b.kind === '?' && !b.kindManual) b.kind = undefined; if (b.kind === undefined) { requestKind(b.id); n++; } }
+  toast(n ? `Looking up genres for ${n} books in the background. Fiction or Nonfiction appears on each card as it is found.` : 'Every book already has a genre. Use a card\'s ⋯ menu to look one up again.', 6000);
+};
+$('#btn-backup').onclick = () => download('GoodOrganizer-backup.json', JSON.stringify(state, null, 1), 'application/json');
+$('#btn-restore').onclick = () => $('#restore-input').click();
+$('#restore-input').onchange = e => {
+  const f = e.target.files[0]; if (!f) return;
+  readFile(f, text => {
+    try { const s = JSON.parse(text); if (s.version !== 1 || !s.books) throw new Error('not a backup'); state = Object.assign(defaultState(), s); cardCache.clear(); save(); render(); toast('Backup restored.'); }
+    catch { toast('That file is not an organizer backup.'); }
+  });
+  e.target.value = '';
+};
+$('#btn-retry-covers').onclick = () => {
+  let n = 0;
+  for (const b of Object.values(state.books)) if (b.cover === 'none') { b.cover = null; n++; }
+  save(); render(); toast(n ? `Retrying ${n} covers as they scroll into view.` : 'No missing covers.');
+};
+$('#btn-reset').onclick = () => {
+  if (!confirm('Reset everything? This deletes all folders, order and tags in this browser. Your Goodreads account is not affected.')) return;
+  state = defaultState(); localStorage.removeItem(KEY); cardCache.clear(); render();
+};
+
+// Drag a CSV file anywhere onto the page
+let dragDepth = 0;
+document.addEventListener('dragenter', e => { if ([...e.dataTransfer.types].includes('Files')) { dragDepth++; document.body.classList.add('dragging-file'); } });
+document.addEventListener('dragleave', () => { if (--dragDepth <= 0) { dragDepth = 0; document.body.classList.remove('dragging-file'); } });
+document.addEventListener('dragover', e => { if ([...e.dataTransfer.types].includes('Files')) e.preventDefault(); });
+document.addEventListener('drop', e => {
+  dragDepth = 0; document.body.classList.remove('dragging-file');
+  const f = e.dataTransfer.files && e.dataTransfer.files[0];
+  if (!f) return;
+  e.preventDefault();
+  if (/\.json$/i.test(f.name)) $('#restore-input').onchange({ target: { files: [f], value: '' } });
+  else readFile(f, importCsvText);
+});
+
+load();
+render();
+
+// Small hook for scripted loading/testing
+window.app = { importCsvText, get state() { return state; }, render, save, moveBook, moveBooks, sortFolder, chooseCover, toggleSelect, selectedIds, setSelectMode, requestKind, resolveKind, classifyGenres, classifyCodes,
+  newFolder(name) { const f = { id: uid(), name, bookIds: [] }; state.folders.push(f); save(); render(); return f.id; } };
+})();
+</script>
+</body>
+</html>

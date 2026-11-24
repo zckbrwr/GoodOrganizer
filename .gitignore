@@ -1,0 +1,6 @@
+# macOS
+.DS_Store
+
+# Never commit personal Goodreads data or app backups
+*.csv
+*-backup.json
