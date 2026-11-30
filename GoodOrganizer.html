@@ -149,11 +149,14 @@ details.gone summary { cursor: pointer; font-size: 12px; color: var(--muted); fo
   background: rgba(0,0,0,.55); color: #fff; border: none; opacity: 0; transition: opacity .12s; font-size: 14px; line-height: 1;
 }
 .card:hover .more, .card .more:focus { opacity: 1; }
-.card .t { font-weight: 600; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.card .t { font-weight: 600; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 2.7em; }
 .card .a { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .card .m { color: var(--muted); font-size: .92em; }
-.card .tags { display: flex; flex-wrap: wrap; gap: 3px; }
-.card .tags:empty { display: none; }
+/* One line of tags, always reserved, so every card is the same height and rows don't shift while dragging */
+.card .tags { display: flex; flex-wrap: nowrap; gap: 3px; overflow: hidden; min-height: 1.45em; mask-image: linear-gradient(to right, #000 85%, transparent); }
+.card .tags .tag { flex: none; }
+/* The floating copy of a card while it's being dragged */
+.sortable-fallback { opacity: .9 !important; transform: rotate(2deg); box-shadow: var(--shadow); }
 .card .tags .tag { font-size: .8em; padding: 0 6px; cursor: default; }
 .card { user-select: none; -webkit-user-select: none; }
 .card .chk {
@@ -845,7 +848,7 @@ function renderGenreProgress() {
   clearTimeout(genreTimer);
   genreTimer = setTimeout(() => {
     const pending = updateGenreCounts();
-    if (genreTagsDirty) { genreTagsDirty = false; renderSidebar(); }
+    if (genreTagsDirty) { genreTagsDirty = false; renderTagLists(); }
     // Refresh a filtered view once lookups finish, not on every result, so the page doesn't jump while you scroll
     if (!pending && genreWasPending && (state.ui.filters.kind || state.ui.tagFilter.length)) renderMain();
     genreWasPending = pending > 0;
@@ -926,11 +929,14 @@ function metaHtml(b) {
   return parts.join(' · ');
 }
 function paintTags(id, cardArg) {
+  if (dragging && !cardArg) { deferred.paint.add(id); return; }
   const card = cardArg || cardCache.get(id); if (!card) return;
   const b = state.books[id];
+  card.querySelector('.tags').title = allTagsOf(b).join(', ');
   card.querySelector('.tags').innerHTML = [...genreTagsOf(b).map(t => `<span class="tag genre">${esc(t)}</span>`), ...b.shelfTags.map(t => `<span class="tag">${esc(t)}</span>`), ...b.appTags.map(t => `<span class="tag app">${esc(t)}</span>`)].join('');
 }
 function paintKind(id) {
+  if (dragging) { deferred.paint.add(id); return; }
   const card = cardCache.get(id); if (!card) return;
   card.querySelector('.m').innerHTML = metaHtml(state.books[id]);
 }
@@ -990,7 +996,60 @@ function visibleIds(folder) {
   });
 }
 
+/* ---------- Drag handlers ----------
+   Every redraw builds new folders and grids, so their drag handlers are retired here first. Without this, stale
+   handlers from earlier redraws pile up inside the drag library. */
+const sortables = { sidebar: [], main: [] };
+function retireSortables(area) { for (const s of sortables[area]) { try { s.destroy(); } catch (e) {} } sortables[area] = []; }
+// Shared options: drag with the library's own pointer tracking rather than the browser's built-in drag-and-drop,
+// which can cancel a drag ("let go") when anything on the page changes underneath it.
+const DRAG_OPTS = { forceFallback: true, fallbackOnBody: true, fallbackTolerance: 4, animation: 150, swapThreshold: 0.6, scrollSensitivity: 90, scrollSpeed: 14 };
+// Where the pointer is during a drag, so a drop on a sidebar folder can be recognised and highlighted.
+const lastPointer = { x: 0, y: 0 };
+function folderUnderPointer() {
+  for (const el of document.elementsFromPoint(lastPointer.x, lastPointer.y)) { const f = el.closest && el.closest('.folder[data-folder]'); if (f) return f; }
+  return null;
+}
+document.addEventListener('pointermove', e => {
+  lastPointer.x = e.clientX; lastPointer.y = e.clientY;
+  if (!dragging || !dragMoved || !document.querySelector('.sortable-fallback')) return;
+  const f = folderUnderPointer();
+  document.querySelectorAll('.folder.over').forEach(el => { if (el !== f) el.classList.remove('over'); });
+  if (f) f.classList.add('over');
+}, true);
+function makeSortable(area, el, opts) { const s = new Sortable(el, Object.assign({}, DRAG_OPTS, opts)); sortables[area].push(s); return s; }
+// After a drop, let the drag library finish its own cleanup before the page is rebuilt.
+function afterDrop(fn) { setTimeout(() => { endDrag(); fn(); flushDeferred(); }, 0); }
+
+/* ---------- Drag safety ----------
+   Background work (cover and genre lookups) redraws parts of the page. If that happens while a book is being
+   dragged, the drop targets are swapped out under the pointer and the book lands in the wrong place. So while a
+   drag is in progress, redraws are queued and run once the drop is finished. */
+let dragging = false, dragMoved = false, dragWatchdog = null;
+const deferred = { render: false, sidebar: false, main: false, tags: false, paint: new Set() };
+// Hold redraws from the moment a book is pressed, not just once it starts moving:
+// a redraw in between also loses the drag.
+function beginDrag() { clearTimeout(dragWatchdog); dragging = true; dragMoved = false; }
+function dragStarted() { dragMoved = true; }
+function endDrag() { dragging = false; dragMoved = false; }
+// Pressed and released without dragging (a click): release the hold. After a real drag, onEnd does it.
+function releaseIfClick() { if (dragging && !dragMoved) { endDrag(); setTimeout(flushDeferred, 0); } }
+function flushDeferred() {
+  if (dragging) return;
+  const d = { ...deferred, paint: new Set(deferred.paint) };
+  deferred.render = deferred.sidebar = deferred.main = deferred.tags = false; deferred.paint.clear();
+  if (d.render || (d.sidebar && d.main)) render();
+  else { if (d.sidebar) renderSidebar(); else if (d.tags) renderTagLists(); if (d.main) renderMain(); }
+  for (const id of d.paint) { paintTags(id); paintKind(id); }
+  updateGenreCounts();
+}
+// Safety net: if a drag ends without the library reporting it (for example, dropped outside the window)
+for (const type of ['pointerup', 'mouseup', 'dragend', 'drop']) {
+  document.addEventListener(type, () => { clearTimeout(dragWatchdog); dragWatchdog = setTimeout(() => { if (dragging) { endDrag(); flushDeferred(); } }, 800); }, true);
+}
+
 function render() {
+  if (dragging) { deferred.render = true; return; }
   renderSidebar();
   renderMain();
   renderSelbar();
@@ -998,6 +1057,8 @@ function render() {
 }
 
 function renderSidebar() {
+  if (dragging) { deferred.sidebar = true; return; }
+  retireSortables('sidebar');
   const total = state.folders.reduce((n, f) => n + f.bookIds.length, 0);
   $('#status-line').textContent = total
     ? `${total} books · last import ${state.lastImport ? new Date(state.lastImport.when).toLocaleDateString() : '—'}`
@@ -1026,26 +1087,25 @@ function renderSidebar() {
     li.onclick = () => { state.ui.folder = f.id; save(); render(); };
     li.ondblclick = () => renameFolder(f.id);
     ul.appendChild(li);
-    // Drop target for cards
-    new Sortable(li, {
-      group: { name: 'books', pull: false, put: true }, sort: false, draggable: '.card',
-      onAdd(evt) {
-        const id = evt.item.dataset.id; evt.item.remove();
-        const ids = selected.has(id) ? selectedIds() : [id];
-        moveBooks(ids, f.id, null); if (selected.has(id)) clearSelection(); render();
-        toast(ids.length > 1 ? `Moved ${ids.length} books to "${f.name}".` : `Moved to "${f.name}".`);
-      },
-    });
+    // Books dropped on this row are handled in the grid's onEnd (see folderUnderPointer)
   }
-  new Sortable(ul, {
-    group: 'folders', handle: '.grip', draggable: '.folder:not(.all)', animation: 150,
+  makeSortable('sidebar', ul, {
+    group: 'folders', handle: '.grip', draggable: '.folder:not(.all)',
+    onChoose: beginDrag, onStart: dragStarted, onUnchoose: releaseIfClick,
     onEnd() {
       const order = [...ul.querySelectorAll('.folder[data-folder]')].map(li => li.dataset.folder);
       state.folders.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
-      save(); render();
+      save();
+      afterDrop(render);
     },
   });
 
+  renderTagLists();
+  renderGoneList();
+}
+
+function renderTagLists() {
+  if (dragging) { deferred.tags = true; return; }
   // Genres (automatic) and tags (Goodreads shelves + your own)
   const counts = {};
   const kind = {};
@@ -1083,7 +1143,9 @@ function renderSidebar() {
     tl.appendChild(el);
   }
   state.ui.tagFilter = state.ui.tagFilter.filter(t => counts[t] || gcounts[t] || (kindQueue.length + activeKinds && GENRE_NAMES.includes(t)));
+}
 
+function renderGoneList() {
   // Gone
   const gs = $('#gone-section');
   gs.hidden = !state.gone.length;
@@ -1100,6 +1162,8 @@ function renderSidebar() {
 }
 
 function renderMain() {
+  if (dragging) { deferred.main = true; return; }
+  retireSortables('main');
   const tb = $('#toolbar'), content = $('#content');
   content.innerHTML = ''; tb.innerHTML = '';
   const total = Object.keys(state.books).length - state.gone.length;
@@ -1186,29 +1250,53 @@ function gridFor(folder, ids) {
   const g = document.createElement('div');
   g.className = 'grid'; g.dataset.folder = folder.id;
   for (const id of ids) g.appendChild(cardEl(state.books[id], folder.bookIds.indexOf(id) + 1));
-  new Sortable(g, {
-    group: 'books', animation: 150, draggable: '.card', ghostClass: 'sortable-ghost', chosenClass: 'sortable-chosen',
-    onMove(evt) {
-      document.querySelectorAll('.folder.over').forEach(el => el.classList.remove('over'));
-      if (evt.to.classList.contains('folder')) evt.to.classList.add('over');
-    },
+  makeSortable('main', g, {
+    group: 'books', draggable: '.card', ghostClass: 'sortable-ghost', chosenClass: 'sortable-chosen',
+    onChoose: beginDrag, onStart: dragStarted, onUnchoose: releaseIfClick,
     onEnd(evt) {
+      const target = folderUnderPointer();
       document.querySelectorAll('.folder.over').forEach(el => el.classList.remove('over'));
-      if (!evt.to.classList.contains('grid')) return; // handled by folder onAdd
+      let after = null;
+      try { after = target ? handleFolderDrop(evt, target.dataset.folder) : handleGridDrop(evt); }
+      finally { afterDrop(() => { if (after) after(); }); }
+    },
+  });
+  return g;
+}
+
+// A book (or the selection it belongs to) dropped on a folder in the sidebar goes to the end of that folder.
+function handleFolderDrop(evt, folderId) {
+  const id = evt.item.dataset.id;
+  const ids = selected.has(id) ? selectedIds() : [id];
+  const wasSelected = selected.has(id), name = folderById(folderId).name;
+  moveBooks(ids, folderId, null);
+  return () => {
+    if (wasSelected) clearSelection();
+    render();
+    toast(ids.length > 1 ? `Moved ${ids.length} books to "${name}".` : `Moved to "${name}".`);
+  };
+}
+
+// Works out the move from where the library left the card, updates the saved order, and returns what to
+// redraw once the library has finished (or null when nothing changed).
+function handleGridDrop(evt) {
+      if (!evt.to.classList.contains('grid')) return render;
+      // If the grid was replaced during the drag, its positions are stale: put things back rather than guess
+      if (!evt.to.isConnected || !evt.item.isConnected) return render;
       const id = evt.item.dataset.id;
       const toId = evt.to.dataset.folder;
       const ids = selected.has(id) ? selectedIds() : [id];
       let next = evt.item.nextElementSibling;
       while (next && (!next.classList.contains('card') || ids.includes(next.dataset.id))) next = next.nextElementSibling;
       const beforeId = next ? next.dataset.id : null;
-      if (ids.length === 1 && evt.from === evt.to && beforeId === null && evt.oldIndex === evt.newIndex) return;
+      if (ids.length === 1 && evt.from === evt.to && evt.oldIndex === evt.newIndex) return render;
       moveBooks(ids, toId, beforeId);
-      if (evt.from !== evt.to && selected.has(id)) clearSelection();
-      render();
-      if (evt.from !== evt.to) toast(ids.length > 1 ? `Moved ${ids.length} books to "${folderById(toId).name}".` : `Moved to "${folderById(toId).name}".`);
-    },
-  });
-  return g;
+      const crossed = evt.from !== evt.to, wasSelected = selected.has(id);
+      return () => {
+        if (crossed && wasSelected) clearSelection();
+        render();
+        if (crossed) toast(ids.length > 1 ? `Moved ${ids.length} books to "${folderById(toId).name}".` : `Moved to "${folderById(toId).name}".`);
+      };
 }
 
 const cardCache = new Map(); // id -> card element, reused across renders so covers don't reload
@@ -1451,7 +1539,7 @@ render();
 queueAllKinds();
 
 // Small hook for scripted loading/testing
-window.app = { importCsvText, get state() { return state; }, render, save, moveBook, moveBooks, sortFolder, chooseCover, toggleSelect, selectedIds, setSelectMode, requestKind, resolveKind, classifyGenres, classifyCodes, queueAllKinds, genreTagsOf, autoGenres, get kindPending() { return kindQueue.length + activeKinds; },
+window.app = { get dragging() { return dragging; }, get sortableCount() { return sortables.sidebar.length + sortables.main.length; }, beginDrag, endDrag, flushDeferred, importCsvText, get state() { return state; }, render, save, moveBook, moveBooks, sortFolder, chooseCover, toggleSelect, selectedIds, setSelectMode, requestKind, resolveKind, classifyGenres, classifyCodes, queueAllKinds, genreTagsOf, autoGenres, get kindPending() { return kindQueue.length + activeKinds; },
   newFolder(name) { const f = { id: uid(), name, bookIds: [] }; state.folders.push(f); save(); render(); return f.id; } };
 })();
 </script>
