@@ -58,7 +58,7 @@ input[type=search], input[type=text], select {
 label.range { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
 input[type=range] { width: 100%; accent-color: var(--accent); }
 
-#folder-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+#folder-list, #cat-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 .folder {
   display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 8px; cursor: pointer;
   border: 1px solid transparent; user-select: none;
@@ -203,6 +203,38 @@ body.dragging-file .empty .drop, body.dragging-file #content { outline: 3px dash
 .menu button:hover { background: var(--hover); }
 .menu hr { border: 0; border-top: 1px solid var(--line); margin: 6px 0; }
 
+/* Tabs: To-Read / Year in Books */
+.modes { display: flex; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; margin-top: 10px; }
+.modes button { flex: 1; border: 0; border-radius: 0; padding: 7px 6px; font-size: 13px; background: transparent; }
+.modes button.on { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+body.mode-year .only-toread, body:not(.mode-year) .only-year { display: none !important; }
+body.mode-year .card .tags { display: none; }
+.card .stars { color: #c98a14; letter-spacing: 1px; }
+.year-note { font-size: 12px; color: var(--muted); }
+.year-head { margin: 0 0 22px; display: flex; flex-direction: column; gap: 4px; max-width: 760px; }
+.year-head .title { font-size: 26px; font-weight: 700; letter-spacing: -.01em; border: 1px solid transparent; background: transparent; padding: 4px 6px; margin-left: -7px; width: 100%; }
+.year-head textarea { border: 1px solid transparent; background: transparent; font: inherit; color: var(--muted); resize: vertical; min-height: 2.6em; padding: 4px 6px; margin-left: -7px; border-radius: 8px; width: 100%; }
+.year-head .title:hover, .year-head .title:focus, .year-head textarea:hover, .year-head textarea:focus { border-color: var(--line); background: var(--panel); outline: none; }
+.lane.static > .lane-head { cursor: default; flex-wrap: wrap; }
+.share-style { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 400; color: var(--muted); margin-left: 6px; }
+.share-style .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; }
+.share-style .seg button { border: 0; border-radius: 0; padding: 2px 9px; font-size: 12px; background: transparent; }
+.share-style .seg button.on { background: var(--chip); color: var(--ink); font-weight: 600; }
+.lane.as-list .grid { opacity: .92; }
+.share-opts { display: flex; flex-direction: column; gap: 5px; font-size: 13px; }
+.share-opts label { display: flex; gap: 7px; align-items: center; cursor: pointer; }
+body.mode-year .card { cursor: pointer; }
+.card .rv { position: absolute; left: 6px; bottom: 6px; background: var(--accent); color: var(--accent-ink); border-radius: 999px; font-size: 11px; font-weight: 700; padding: 2px 8px; pointer-events: none; box-shadow: var(--shadow); }
+.blurb-box { width: min(560px, 100%); }
+.blurb-box textarea { width: 100%; font: inherit; font-size: 15px; line-height: 1.5; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--ink); resize: vertical; min-height: 140px; }
+.blurb-actions { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
+.blurb-actions .sp { flex: 1; }
+.blurb-actions .n { font-size: 12px; color: var(--muted); }
+.lane.static > .lane-head::before { display: none; }
+.lane-head .lane-actions { margin-left: auto; display: flex; gap: 4px; opacity: 0; transition: opacity .12s; }
+.lane:hover .lane-head .lane-actions, .lane-head .lane-actions:focus-within { opacity: 1; }
+@media (max-width: 800px) { .lane-head .lane-actions { opacity: 1; } }
+
 /* Cover picker */
 .modal { position: fixed; inset: 0; z-index: 70; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; padding: 20px; }
 .modal-box { background: var(--panel); color: var(--ink); border-radius: 14px; box-shadow: var(--shadow); width: min(900px, 100%); max-height: 90vh; display: flex; flex-direction: column; }
@@ -241,6 +273,10 @@ body.dragging-file .empty .drop, body.dragging-file #content { outline: 3px dash
   <div>
     <h1>GoodOrganizer</h1>
     <div class="sub" id="status-line">No export loaded yet</div>
+    <div class="modes" role="tablist">
+      <button data-mode="toread" role="tab">To-Read</button>
+      <button data-mode="year" role="tab">Year in Books</button>
+    </div>
   </div>
 
   <div class="side-section">
@@ -252,22 +288,38 @@ body.dragging-file .empty .drop, body.dragging-file #content { outline: 3px dash
     </label>
   </div>
 
-  <div class="side-section">
+  <div class="side-section only-year">
+    <div class="side-head"><span>Year</span></div>
+    <select id="year-select" aria-label="Year"></select>
+    <div class="year-note" id="year-note"></div>
+    <button class="primary" id="btn-share">Download shareable page</button>
+    <div class="share-opts" title="These apply to the page you download">
+      <label><input type="checkbox" id="opt-ranks"> Show ranking numbers (1, 2, 3…)</label>
+      <label><input type="checkbox" id="opt-stars"> Show star ratings</label>
+    </div>
+  </div>
+
+  <div class="side-section only-year">
+    <div class="side-head"><span>Categories</span><button class="small" id="btn-new-cat">+ New</button></div>
+    <ul id="cat-list" class="folder-list"></ul>
+  </div>
+
+  <div class="side-section only-toread">
     <div class="side-head"><span>Folders</span><button class="small" id="btn-new-folder">+ New</button></div>
     <ul id="folder-list"></ul>
   </div>
 
-  <div class="side-section" id="genre-section">
+  <div class="side-section only-toread" id="genre-section">
     <div class="side-head"><span>Genres</span></div>
     <div id="genre-list"></div>
   </div>
 
-  <div class="side-section">
+  <div class="side-section only-toread">
     <div class="side-head"><span>Tags</span></div>
     <div id="tag-list"></div>
   </div>
 
-  <div class="side-section filters">
+  <div class="side-section filters only-toread">
     <div class="side-head"><span>Filters</span><button class="small ghost" id="btn-clear-filters">Clear</button></div>
     <select id="f-kind">
       <option value="">Fiction and nonfiction</option>
@@ -281,19 +333,20 @@ body.dragging-file .empty .drop, body.dragging-file #content { outline: 3px dash
     <label class="row"><input type="checkbox" id="f-nocover"> Missing a cover</label>
   </div>
 
-  <details class="gone" id="gone-section" hidden>
+  <details class="gone only-toread" id="gone-section" hidden>
     <summary>Left your shelf (<span id="gone-count">0</span>)</summary>
     <ul id="gone-list"></ul>
   </details>
 
   <div class="side-section tools">
     <div class="side-head"><span>Tools</span></div>
-    <button id="btn-export-csv">Export order as CSV</button>
+    <button id="btn-export-csv" class="only-toread">Export order as CSV</button>
     <button id="btn-backup">Back up (JSON)</button>
     <button id="btn-restore">Restore backup (JSON)</button>
     <input type="file" id="restore-input" accept=".json,application/json" hidden>
     <button id="btn-retry-covers">Retry missing covers</button>
-    <button id="btn-genres">Retry unknown genres</button>
+    <button id="btn-genres" class="only-toread">Retry unknown genres</button>
+    <button id="btn-reset-cats" class="only-year">Reset this year to star categories…</button>
     <button id="btn-reset" class="danger">Reset everything…</button>
   </div>
 </aside>
@@ -321,7 +374,8 @@ function defaultState() {
     books: {},                       // id -> book
     folders: [{ id: UNSORTED, name: 'Unsorted', bookIds: [] }],
     gone: [],                        // ids of books that left the to-read shelf
-    ui: { coverW: 150, folder: UNSORTED, tagFilter: [], search: '', collapsed: {}, filters: { kind: '', pmin: '', pmax: '', ymin: '', ymax: '', nocover: false } },
+    years: {},                       // "2026" -> { title, intro, categories: [{ id, name, stars, bookIds }] }
+    ui: { coverW: 150, folder: UNSORTED, tagFilter: [], search: '', collapsed: {}, mode: 'toread', year: null, filters: { kind: '', pmin: '', pmax: '', ymin: '', ymax: '', nocover: false } },
     lastImport: null,
   };
 }
@@ -338,6 +392,9 @@ function load() {
       delete state.ui.filters.rmin;
       for (const b of Object.values(state.books)) if (b.kind === '?' && !b.kindManual && b.kindV !== KIND_VERSION) b.kind = undefined;
       if (!state.folders.find(f => f.id === UNSORTED)) state.folders.unshift({ id: UNSORTED, name: 'Unsorted', bookIds: [] });
+      if (!state.years || typeof state.years !== 'object') state.years = {};
+      for (const b of Object.values(state.books)) { if (b.dateRead) b.dateRead = normDate(b.dateRead); if (b.added) b.added = normDate(b.added) || b.added; }
+      if (state.ui.mode !== 'year') state.ui.mode = 'toread';
     }
   } catch (e) { console.warn('Could not load saved state', e); }
 }
@@ -351,12 +408,34 @@ function save() {
   }, 250);
 }
 
-const folderById = id => state.folders.find(f => f.id === id);
-const folderOf = bookId => state.folders.find(f => f.bookIds.includes(bookId));
+// The to-read board's folders, whatever tab is showing (import and the "Left your shelf" list use these)
+const toreadFolderById = id => state.folders.find(f => f.id === id);
+const toreadFolderOf = bookId => state.folders.find(f => f.bookIds.includes(bookId));
+// The lists on the board that's showing: to-read folders, or the chosen year's categories.
+// Moving, dropping and selecting work through these, so both tabs share the same drag-and-drop code.
+const isYear = () => state.ui.mode === 'year';
+const lists = () => isYear() ? (state.years[curYear()] || ensureYear(curYear())).categories : state.folders;
+const folderById = id => lists().find(f => f.id === id);
+const folderOf = bookId => lists().find(f => f.bookIds.includes(bookId));
 const uid = () => 'f' + Math.random().toString(36).slice(2, 9);
 
 /* ---------- Goodreads CSV import ---------- */
 const cleanIsbn = s => (s || '').replace(/[^0-9Xx]/g, '');
+// Goodreads writes dates as 2026/11/27, but a CSV opened and saved in Excel or Numbers comes back as 11/27/26
+// or 11/27/2026. Accept all of them and store one form (2026-11-27) so years and sorting work the same.
+function normDate(v) {
+  v = (v || '').trim(); if (!v) return '';
+  let m = /^(\d{4})[\/.-](\d{1,2})[\/.-](\d{1,2})/.exec(v);
+  let y, mo, d;
+  if (m) { y = +m[1]; mo = +m[2]; d = +m[3]; }
+  else if ((m = /^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2}|\d{4})$/.exec(v))) {
+    mo = +m[1]; d = +m[2]; y = +m[3];
+    if (mo > 12 && d <= 12) [mo, d] = [d, mo];          // day-first, like 27/11/26
+    if (y < 100) y += (y <= (new Date().getFullYear() % 100) + 1) ? 2000 : 1900;
+  } else return '';
+  if (!(mo >= 1 && mo <= 12 && d >= 1 && d <= 31)) return '';
+  return `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+}
 
 function parseRow(r) {
   const pos = /to-read \(#(\d+)\)/.exec(r['Bookshelves with positions'] || '');
@@ -371,9 +450,13 @@ function parseRow(r) {
     isbn13: cleanIsbn(r['ISBN13']),
     pages: parseInt(r['Number of Pages'], 10) || null,
     year: parseInt(r['Original Publication Year'], 10) || parseInt(r['Year Published'], 10) || null,
-    added: (r['Date Added'] || '').trim(),
+    added: normDate(r['Date Added']),
     grPos: pos ? parseInt(pos[1], 10) : Infinity,
     shelfTags: shelves,
+    shelf: (r['Exclusive Shelf'] || '').trim(),
+    dateRead: normDate(r['Date Read']),
+    myRating: parseFloat(r['My Rating']) || 0,
+    readCount: parseInt(r['Read Count'], 10) || 0,
   };
 }
 
@@ -387,7 +470,7 @@ function importCsvText(text) {
   rows.sort((a, b) => a.grPos - b.grPos);
   const seen = new Set();
   const added = [], restored = [];
-  const unsorted = folderById(UNSORTED);
+  const unsorted = toreadFolderById(UNSORTED);
 
   for (const b of rows) {
     seen.add(b.id);
@@ -395,7 +478,7 @@ function importCsvText(text) {
     if (existing) {
       // keep folder, order, appTags, cover; refresh metadata and shelf tags
       Object.assign(existing, b, { appTags: existing.appTags || [], cover: existing.cover ?? null });
-      if (!folderOf(b.id)) {           // was in "gone" or orphaned: bring it back
+      if (!toreadFolderOf(b.id)) {     // was in "gone" or orphaned: bring it back
         state.gone = state.gone.filter(x => x !== b.id);
         unsorted.bookIds.push(b.id);
         restored.push(b.id);
@@ -419,13 +502,27 @@ function importCsvText(text) {
     }
   }
 
+  // Books on the Read shelf feed Year in Books. They share the catalog, so a book that moved from
+  // to-read to read keeps the cover and genres it already has.
+  const readRows = parsed.data.filter(r => (r['Exclusive Shelf'] || '').trim() === 'read').map(parseRow);
+  const seenRead = new Set();
+  for (const b of readRows) {
+    seenRead.add(b.id);
+    const existing = state.books[b.id];
+    if (existing) Object.assign(existing, b, { appTags: existing.appTags || [], cover: existing.cover ?? null });
+    else state.books[b.id] = Object.assign(b, { appTags: [], cover: null });
+  }
+  for (const b of Object.values(state.books)) if (b.shelf === 'read' && !seenRead.has(b.id)) b.shelf = '';
+  for (const y of Object.keys(state.years)) ensureYear(+y);
+  const readThisYear = readRows.filter(b => readYearOf(b) === thisYear()).length;
+
   state.lastImport = { when: new Date().toISOString(), total: rows.length, added: added.length, gone: gone.length };
   cardCache.clear();
   save();
   render();
   queueAllKinds();
 
-  const parts = [`${rows.length} to-read books loaded.`];
+  const parts = [`${rows.length} to-read books loaded.`, `${readThisYear} read in ${thisYear()}.`];
   if (added.length) parts.push(`${added.length} new → Unsorted.`);
   if (restored.length) parts.push(`${restored.length} back on your shelf → Unsorted.`);
   if (gone.length) parts.push(`${gone.length} left your shelf (see sidebar).`);
@@ -453,7 +550,7 @@ function moveBook(id, toFolderId, beforeId /* id to insert before, or null for e
 // Move several books (kept in their current relative order) into one folder
 function moveBooks(ids, toFolderId, beforeId) {
   const order = [];
-  for (const f of state.folders) for (const id of f.bookIds) if (ids.includes(id)) order.push(id);
+  for (const f of lists()) for (const id of f.bookIds) if (ids.includes(id)) order.push(id);
   for (const id of order) { const f = folderOf(id); if (f) f.bookIds = f.bookIds.filter(x => x !== id); }
   const to = folderById(toFolderId); if (!to) return;
   let idx = beforeId && !ids.includes(beforeId) ? to.bookIds.indexOf(beforeId) : -1;
@@ -493,22 +590,26 @@ function renderSelbar() {
   bar.hidden = false;
   const tagSet = new Set(); for (const id of ids) for (const t of state.books[id].appTags) tagSet.add(t);
   const genreSet = new Set(); for (const id of ids) for (const g of genreTagsOf(state.books[id])) genreSet.add(g);
+  const noun = isYear() ? 'category' : 'folder';
   bar.innerHTML = `
     <span class="n">${ids.length} selected</span>
-    <select id="sel-move"><option value="">Move to folder…</option>${state.folders.map(f => `<option value="${f.id}">${esc(f.name)}</option>`).join('')}<option value="__new">+ New folder…</option></select>
-    <button class="small" id="sel-tag">Add tag…</button>
-    <select id="sel-kind"><option value="">Fiction / nonfiction…</option><option value="fiction">Fiction</option><option value="nonfiction">Nonfiction</option></select>
+    <select id="sel-move"><option value="">Move to ${noun}…</option>${lists().map(f => `<option value="${f.id}">${esc(f.name)}</option>`).join('')}<option value="__new">+ New ${noun}…</option></select>
+    ${isYear() ? '' : `<button class="small" id="sel-tag">Add tag…</button>`}
+    ${isYear() ? '' : `<select id="sel-kind"><option value="">Fiction / nonfiction…</option><option value="fiction">Fiction</option><option value="nonfiction">Nonfiction</option></select>
     <select id="sel-genre"><option value="">Add genre…</option>${GENRE_NAMES.map(g => `<option>${esc(g)}</option>`).join('')}</select>
     ${genreSet.size ? `<select id="sel-ungenre"><option value="">Remove genre…</option>${GENRE_NAMES.filter(g => genreSet.has(g)).map(g => `<option>${esc(g)}</option>`).join('')}</select>` : ''}
-    ${tagSet.size ? `<select id="sel-untag"><option value="">Remove tag…</option>${[...tagSet].sort().map(t => `<option value="${esc(t)}">${esc(t)}</option>`).join('')}</select>` : ''}
+    ${tagSet.size ? `<select id="sel-untag"><option value="">Remove tag…</option>${[...tagSet].sort().map(t => `<option value="${esc(t)}">${esc(t)}</option>`).join('')}</select>` : ''}`}
     <button class="small ghost" id="sel-all">Select all shown</button>
     <button class="small ghost" id="sel-clear">Clear</button>`;
   $('#sel-move').onchange = e => {
     let fid = e.target.value; if (!fid) return;
-    if (fid === '__new') { const name = (prompt('Folder name') || '').trim(); if (!name) { e.target.value = ''; return; } const f = { id: uid(), name, bookIds: [] }; state.folders.push(f); fid = f.id; }
+    if (fid === '__new') { const name = (prompt(isYear() ? 'Category name' : 'Folder name') || '').trim(); if (!name) { e.target.value = ''; return; } const f = { id: uid(), name, bookIds: [] }; if (isYear()) f.stars = null; lists().push(f); fid = f.id; }
     const n = ids.length; moveBooks(ids, fid, null); clearSelection(); render();
     toast(`Moved ${n} book${n === 1 ? '' : 's'} to "${folderById(fid).name}".`);
   };
+  $('#sel-all').onclick = selectAllShown;
+  $('#sel-clear').onclick = clearSelection;
+  if (isYear()) return;
   $('#sel-tag').onclick = () => {
     const t = (prompt(`Add a tag to ${ids.length} book${ids.length === 1 ? '' : 's'}`) || '').trim().toLowerCase(); if (!t) return;
     for (const id of ids) { const b = state.books[id]; if (!b.appTags.includes(t) && !b.shelfTags.includes(t)) b.appTags.push(t); }
@@ -589,12 +690,12 @@ function removeAppTag(id, t) {
 
 function restoreGone(id) {
   state.gone = state.gone.filter(x => x !== id);
-  folderById(UNSORTED).bookIds.push(id);
+  toreadFolderById(UNSORTED).bookIds.push(id);
   save(); render();
 }
 function forgetGone(id) {
   state.gone = state.gone.filter(x => x !== id);
-  delete state.books[id];
+  if (state.books[id] && state.books[id].shelf !== 'read') delete state.books[id]; // read books stay for Year in Books
   save(); render();
 }
 
@@ -924,6 +1025,10 @@ function removeGenre(ids, g) {
 }
 const kindLabel = b => b.kind === 'fiction' ? 'Fiction' : b.kind === 'nonfiction' ? 'Nonfiction' : '';
 function metaHtml(b) {
+  if (isYear()) {
+    const st = starsText(b.myRating);
+    return [st ? `<span class="stars" title="${b.myRating} star${b.myRating === 1 ? '' : 's'}">${st}</span>` : '<span title="Not rated">Unrated</span>', b.pages ? esc(b.pages + ' pp') : null].filter(Boolean).join(' · ');
+  }
   const parts = [b.year, b.pages ? b.pages + ' pp' : null].filter(Boolean).map(esc);
   if (kindLabel(b)) parts.push(`<span class="kind" title="${esc((b.genres || []).join(', ') || (b.kindManual ? 'Set by you' : ''))}">${kindLabel(b)}</span>`);
   return parts.join(' · ');
@@ -977,6 +1082,10 @@ function filtersActive() {
 function anyFilterActive() { return !!(state.ui.search.trim() || state.ui.tagFilter.length || filtersActive()); }
 function clearAllFilters() { state.ui.search = ''; state.ui.tagFilter = []; state.ui.filters = defaultState().ui.filters; save(); render(); }
 function visibleIds(folder) {
+  if (isYear()) {
+    const s = state.ui.search.trim().toLowerCase();
+    return folder.bookIds.filter(id => { const b = state.books[id]; return b && (!s || b.title.toLowerCase().includes(s) || b.authors.toLowerCase().includes(s)); });
+  }
   const s = state.ui.search.trim().toLowerCase();
   const tags = state.ui.tagFilter;
   const f = state.ui.filters;
@@ -1019,7 +1128,8 @@ document.addEventListener('pointermove', e => {
 }, true);
 function makeSortable(area, el, opts) { const s = new Sortable(el, Object.assign({}, DRAG_OPTS, opts)); sortables[area].push(s); return s; }
 // After a drop, let the drag library finish its own cleanup before the page is rebuilt.
-function afterDrop(fn) { setTimeout(() => { endDrag(); fn(); flushDeferred(); }, 0); }
+let lastDropAt = 0;
+function afterDrop(fn) { lastDropAt = Date.now(); setTimeout(() => { endDrag(); fn(); flushDeferred(); }, 0); }
 
 /* ---------- Drag safety ----------
    Background work (cover and genre lookups) redraws parts of the page. If that happens while a book is being
@@ -1059,10 +1169,16 @@ function render() {
 function renderSidebar() {
   if (dragging) { deferred.sidebar = true; return; }
   retireSortables('sidebar');
-  const total = state.folders.reduce((n, f) => n + f.bookIds.length, 0);
-  $('#status-line').textContent = total
-    ? `${total} books · last import ${state.lastImport ? new Date(state.lastImport.when).toLocaleDateString() : '—'}`
-    : 'No export loaded yet';
+  document.body.classList.toggle('mode-year', isYear());
+  for (const b of document.querySelectorAll('.modes button')) { const on = b.dataset.mode === state.ui.mode; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); }
+  const last = state.lastImport ? ` · last import ${new Date(state.lastImport.when).toLocaleDateString()}` : '';
+  if (isYear()) {
+    const n = ensureYear(curYear()).categories.reduce((t, c) => t + c.bookIds.length, 0);
+    $('#status-line').textContent = Object.keys(state.books).length ? `${n} book${n === 1 ? '' : 's'} read in ${curYear()}${last}` : 'No export loaded yet';
+  } else {
+    const total = state.folders.reduce((n, f) => n + f.bookIds.length, 0);
+    $('#status-line').textContent = total ? `${total} books${last}` : (Object.keys(state.books).length ? `No to-read books${last}` : 'No export loaded yet');
+  }
   $('#size').value = state.ui.coverW;
   document.documentElement.style.setProperty('--cover-w', state.ui.coverW + 'px');
   if ($('#search').value !== state.ui.search) $('#search').value = state.ui.search;
@@ -1070,6 +1186,7 @@ function renderSidebar() {
   for (const [k, el] of [['kind', '#f-kind'], ['pmin', '#f-pmin'], ['pmax', '#f-pmax'], ['ymin', '#f-ymin'], ['ymax', '#f-ymax']]) { const e = $(el); if (document.activeElement !== e) e.value = fl[k]; }
   $('#f-nocover').checked = !!fl.nocover;
   $('#btn-clear-filters').hidden = !filtersActive();
+  if (isYear()) { renderYearSidebar(); return; }
 
   // Folders
   const ul = $('#folder-list');
@@ -1166,9 +1283,9 @@ function renderMain() {
   retireSortables('main');
   const tb = $('#toolbar'), content = $('#content');
   content.innerHTML = ''; tb.innerHTML = '';
-  const total = Object.keys(state.books).length - state.gone.length;
+  const total = state.folders.reduce((n, f) => n + f.bookIds.length, 0);
 
-  if (!total) {
+  if (!Object.keys(state.books).length) {
     tb.innerHTML = '<h2>Welcome</h2>';
     content.innerHTML = `
       <div class="empty">
@@ -1182,10 +1299,11 @@ function renderMain() {
           <li>In the left column under <b>Tools</b>, click <b>Import and export</b>.</li>
           <li>Click <b>Export Library</b>, wait a moment, then download the CSV.</li>
         </ol>
-        <div style="margin-top:14px">Only the <b>to-read</b> shelf is loaded. Load a new export any time: your folders, order and tags are kept, and new books land in Unsorted.</div>
+        <div style="margin-top:14px">Your <b>to-read</b> shelf fills the To-Read tab, and books you've <b>read</b> fill Year in Books. Load a new export any time: your folders, categories, order and tags are kept, and new books are added.</div>
       </div>`;
     return;
   }
+  if (isYear()) { renderYearMain(); return; }
 
   const filtering = anyFilterActive();
   const filterNote = filtering ? ` <button class="small ghost" id="clear-filter">clear filters</button>` : '';
@@ -1306,9 +1424,9 @@ function cardEl(b, pos) {
     card = document.createElement('div');
     card.className = 'card'; card.dataset.id = b.id;
     card.innerHTML = `
-      <div class="cover"><span class="pos"></span><button class="more" title="Options" aria-label="Options">⋯</button><span class="chk" title="Select"></span></div>
+      <div class="cover"><span class="pos"></span><button class="more" title="Options" aria-label="Options">⋯</button><span class="chk" title="Select"></span><span class="rv" hidden>✎ Review</span></div>
       <div class="t" title="${esc(b.title)}">${esc(b.title)}</div>
-      <div class="a" title="${esc(b.authors)}">${esc(b.authors)}</div>
+      <div class="a" title="${esc(b.authors)}">${esc(shortAuthors(b))}</div>
       <div class="m">${metaHtml(b)}</div>
       <div class="tags"></div>`;
     card.querySelector('.cover').prepend(coverEl(b));
@@ -1318,15 +1436,354 @@ function cardEl(b, pos) {
       if (e.target.closest('.more')) return;
       if (e.shiftKey) rangeSelect(card);
       else if (selectMode || e.metaKey || e.ctrlKey) toggleSelect(b.id);
+      else if (isYear() && Date.now() - lastDropAt > 400) openBlurb(b.id);   // ignore the click that ends a drag
     };
     card.oncontextmenu = e => { e.preventDefault(); openMenu(e, b.id); };
     cardCache.set(b.id, card);
   }
   card.classList.toggle('selected', selected.has(b.id));
   card.querySelector('.pos').textContent = pos;
+  paintBlurb(b.id, card);
   paintTags(b.id, card);
   if (b.cover === null) io.observe(card);
   return card;
+}
+
+// "Christopher Golden and 31 others" instead of every contributor; the full list stays in the tooltip
+function shortAuthors(b) {
+  const all = (b.authors || b.author || '').split(',').map(x => x.trim()).filter(Boolean);
+  const main = b.author || all[0] || '';
+  const others = Math.max(0, all.length - 1);
+  if (!others) return main;
+  if (others === 1) return `${main} and ${all.find(x => x !== main) || all[1]}`;
+  return `${main} and ${others} others`;
+}
+
+/* ---------- Year in Books ----------
+   Books on the Read shelf, grouped by the year in their Date Read, sorted into categories that start out
+   by star rating and are then the user's to rename, add, remove, reorder and drag between. */
+const thisYear = () => new Date().getFullYear();
+const curYear = () => state.ui.year || thisYear();
+const readYearOf = b => { const m = /^(\d{4})/.exec(b.dateRead || ''); return m ? +m[1] : null; };
+const STAR_CATS = [[5, '5 stars'], [4, '4 stars'], [3, '3 stars'], [2, '2 stars and below'], [0, 'Unrated']];
+// Whole stars, rounded down: 4.75 -> 4, 3.5 -> 3; anything under 3 shares one category; 0 means unrated
+const starLevel = r => !r ? 0 : r >= 5 ? 5 : r < 3 ? 2 : Math.floor(r);
+function starsText(r) { if (!r) return ''; const full = Math.floor(r); return '★'.repeat(full) + (r - full >= 0.5 ? '½' : ''); }
+const readBooksIn = y => Object.values(state.books).filter(b => b.shelf === 'read' && readYearOf(b) === y);
+function yearsWithReads() {
+  const ys = new Set([thisYear(), curYear()]);
+  for (const b of Object.values(state.books)) if (b.shelf === 'read') { const y = readYearOf(b); if (y) ys.add(y); }
+  return [...ys].sort((a, b) => b - a);
+}
+const undatedReads = () => Object.values(state.books).filter(b => b.shelf === 'read' && !readYearOf(b)).length;
+
+// Create a year's categories the first time, then keep them in step with the latest export: drop books no
+// longer read that year, and file newly read ones by stars. Placements and order the user made are kept.
+function ensureYear(y) {
+  let Y = state.years[y], changed = false;
+  if (!Y) { Y = state.years[y] = { title: `My ${y} in Books`, intro: '', categories: STAR_CATS.map(([stars, name]) => ({ id: uid(), name, stars, bookIds: [] })) }; changed = true; }
+  if (!Y.opts) { Y.opts = { ranks: true, stars: true }; changed = true; }
+  if (!Y.blurbs) { Y.blurbs = {}; changed = true; }
+  // How each category appears on the shared page: covers for 5 and 4 stars and your own categories, a list for the rest
+  for (const c of Y.categories) if (!c.style) { c.style = (c.stars === 5 || c.stars === 4 || (c.stars === null && !c.unsorted)) ? 'covers' : 'list'; changed = true; }
+  const books = readBooksIn(y).sort((a, b) => (b.myRating - a.myRating) || a.dateRead.localeCompare(b.dateRead));
+  const inYear = new Set(books.map(b => b.id));
+  for (const c of Y.categories) { const keep = c.bookIds.filter(id => inYear.has(id)); if (keep.length !== c.bookIds.length) { c.bookIds = keep; changed = true; } }
+  const placed = new Set(Y.categories.flatMap(c => c.bookIds));
+  for (const b of books) {
+    if (placed.has(b.id)) continue;
+    let c = Y.categories.find(c => c.stars === starLevel(b.myRating));
+    if (!c) { c = Y.categories.find(c => c.unsorted); if (!c) { c = { id: uid(), name: 'Unsorted', stars: null, unsorted: true, bookIds: [] }; Y.categories.push(c); } }
+    c.bookIds.push(b.id); changed = true;
+  }
+  if (changed) save();
+  return Y;
+}
+
+function setMode(m) {
+  if (state.ui.mode === m) return;
+  state.ui.mode = m;
+  setSelectMode(false); clearSelection(); closeMenu();
+  cardCache.clear();               // cards show different details on each tab
+  $('#content').scrollTop = 0;
+  save(); render();
+}
+
+function renderYearSidebar() {
+  const y = curYear(), Y = ensureYear(y);
+  $('#year-select').innerHTML = yearsWithReads().map(v => `<option value="${v}"${v === y ? ' selected' : ''}>${v}</option>`).join('');
+  $('#opt-ranks').checked = !!Y.opts.ranks;
+  $('#opt-stars').checked = !!Y.opts.stars;
+  const nu = undatedReads();
+  $('#year-note').textContent = nu ? `${nu} read book${nu === 1 ? ' has' : 's have'} no finish date on Goodreads, so ${nu === 1 ? "it isn't" : "they aren't"} in any year.` : '';
+  const ul = $('#cat-list'); ul.innerHTML = '';
+  for (const c of Y.categories) {
+    const li = document.createElement('li');
+    li.className = 'folder'; li.dataset.folder = c.id;
+    li.title = 'Click to jump to it. Double-click to rename. Drop books here to move them.';
+    li.innerHTML = `<span class="grip" title="Drag to reorder categories">⋮</span><span class="name">${esc(c.name)}</span><span class="count">${c.bookIds.length}</span>`;
+    li.onclick = () => { const lane = document.querySelector(`.lane[data-cat="${c.id}"]`); if (lane) lane.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+    li.ondblclick = () => renameCategory(c.id);
+    ul.appendChild(li);
+  }
+  makeSortable('sidebar', ul, {
+    group: 'cats', handle: '.grip', draggable: '.folder',
+    onChoose: beginDrag, onStart: dragStarted, onUnchoose: releaseIfClick,
+    onEnd() {
+      const order = [...ul.querySelectorAll('.folder[data-folder]')].map(li => li.dataset.folder);
+      Y.categories.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+      save(); afterDrop(render);
+    },
+  });
+}
+
+function renderYearMain() {
+  const tb = $('#toolbar'), content = $('#content');
+  const y = curYear(), Y = ensureYear(y);
+  const total = Y.categories.reduce((n, c) => n + c.bookIds.length, 0);
+  tb.innerHTML = `<h2>Year in Books</h2><span class="count">${total} book${total === 1 ? '' : 's'} read in ${y}</span>
+    <span class="spacer"></span>
+    <button class="small" id="select-mode" title="Click books to select them. Or Cmd/Ctrl-click and Shift-click any time.">Select</button>
+    <button class="small" id="new-cat-top">+ Category</button>
+    <button class="small primary" id="share-top">Download shareable page</button>`;
+  $('#select-mode').onclick = () => setSelectMode(!selectMode);
+  $('#select-mode').classList.toggle('on', selectMode);
+  $('#new-cat-top').onclick = addCategory;
+  $('#share-top').onclick = downloadSharePage;
+
+  const head = document.createElement('div'); head.className = 'year-head';
+  head.innerHTML = `<input class="title" id="year-title" aria-label="Title of your shared page" value="${esc(Y.title)}">
+    <textarea id="year-intro" rows="2" placeholder="Add a short intro for your shared page (optional)">${esc(Y.intro)}</textarea>`;
+  head.querySelector('#year-title').oninput = e => { Y.title = e.target.value; save(); };
+  head.querySelector('#year-intro').oninput = e => { Y.intro = e.target.value; save(); };
+  content.appendChild(head);
+
+  if (!total) {
+    const p = document.createElement('div'); p.className = 'empty';
+    p.innerHTML = `No books on your Read shelf have a finish date in ${y} yet.<br>Mark books as read on Goodreads with a finish date, then load a new export.`;
+    content.appendChild(p);
+  }
+  for (const c of Y.categories) {
+    const ids = visibleIds(c);
+    const d = document.createElement('section');
+    d.className = 'lane static' + (c.style === 'list' ? ' as-list' : ''); d.dataset.cat = c.id;
+    d.innerHTML = `<div class="lane-head">${esc(c.name)} <span class="count">${ids.length}${ids.length !== c.bookIds.length ? ' of ' + c.bookIds.length : ''}</span>
+      <span class="share-style" title="How this category appears on your shared page">On shared page:
+        <span class="seg"><button data-style="covers" class="${c.style === 'covers' ? 'on' : ''}">Covers</button><button data-style="list" class="${c.style === 'list' ? 'on' : ''}">List</button></span></span>
+      <span class="lane-actions"><button class="small ghost" data-act="rename">Rename</button><button class="small ghost" data-act="delete">Delete</button></span></div>`;
+    for (const sb of d.querySelectorAll('[data-style]')) sb.onclick = () => {
+      c.style = sb.dataset.style; save();
+      d.classList.toggle('as-list', c.style === 'list');
+      for (const x of d.querySelectorAll('[data-style]')) x.classList.toggle('on', x === sb);
+    };
+    d.querySelector('[data-act="rename"]').onclick = () => renameCategory(c.id);
+    d.querySelector('[data-act="delete"]').onclick = () => deleteCategory(c.id);
+    d.appendChild(gridFor(c, ids));
+    content.appendChild(d);
+  }
+}
+
+function addCategory() {
+  const name = (prompt('Category name') || '').trim(); if (!name) return;
+  const c = { id: uid(), name, stars: null, bookIds: [] };
+  ensureYear(curYear()).categories.push(c);
+  save(); render();
+  setTimeout(() => { const lane = document.querySelector(`.lane[data-cat="${c.id}"]`); if (lane) lane.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 50);
+}
+function renameCategory(id) {
+  const c = ensureYear(curYear()).categories.find(x => x.id === id); if (!c) return;
+  const name = (prompt('Rename category', c.name) || '').trim(); if (!name) return;
+  c.name = name; save(); render();
+}
+function deleteCategory(id) {
+  const Y = ensureYear(curYear()); const c = Y.categories.find(x => x.id === id); if (!c) return;
+  if (Y.categories.length === 1) { toast('A year needs at least one category.'); return; }
+  if (c.bookIds.length && !confirm(`Delete "${c.name}"? Its ${c.bookIds.length} book${c.bookIds.length === 1 ? '' : 's'} go back to their star-rating category, or to Unsorted if that category is gone.`)) return;
+  Y.categories = Y.categories.filter(x => x !== c);
+  ensureYear(curYear());           // re-files the orphaned books
+  save(); render();
+}
+function paintBlurb(id, cardArg) {
+  const card = cardArg || cardCache.get(id); if (!card) return;
+  const rv = card.querySelector('.rv'); if (!rv) return;
+  const text = isYear() && state.years[curYear()] && (state.years[curYear()].blurbs || {})[id];
+  rv.hidden = !text;
+  rv.title = text || '';
+}
+function openBlurb(id) {
+  closeMenu();
+  const Y = ensureYear(curYear()), b = state.books[id], had = !!Y.blurbs[id];
+  const modal = document.createElement('div'); modal.className = 'modal';
+  modal.innerHTML = `
+    <div class="modal-box blurb-box" role="dialog" aria-label="Review blurb">
+      <div class="modal-head"><h3>Review for “${esc(b.title)}”</h3><button class="small" data-close>Close</button></div>
+      <div class="modal-body">
+        <p class="modal-note">A few sentences to show with this book on your shared page. A book with a review gets a full row.</p>
+        <textarea maxlength="1200" placeholder="What made this one stand out?">${esc(Y.blurbs[id] || '')}</textarea>
+        <div class="blurb-actions"><span class="n"></span><span class="sp"></span>${had ? '<button class="small" data-remove>Remove</button>' : ''}<button class="small primary" data-save>Save</button></div>
+      </div>
+    </div>`;
+  const ta = modal.querySelector('textarea'), n = modal.querySelector('.n');
+  const count = () => { n.textContent = `${ta.value.length} / 1200`; };
+  const close = () => { modal.remove(); document.removeEventListener('keydown', onKey, true); };
+  const commit = text => {
+    text = (text || '').trim();
+    if (text) Y.blurbs[id] = text; else delete Y.blurbs[id];
+    save(); paintBlurb(id); close();
+    toast(text ? 'Review saved.' : (had ? 'Review removed.' : 'No review added.'));
+  };
+  const onKey = e => {
+    if (e.key === 'Escape') { e.stopPropagation(); close(); }
+    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); commit(ta.value); }
+  };
+  document.addEventListener('keydown', onKey, true);
+  modal.querySelector('[data-close]').onclick = close;
+  modal.onclick = e => { if (e.target === modal) close(); };
+  modal.querySelector('[data-save]').onclick = () => commit(ta.value);
+  const rm = modal.querySelector('[data-remove]'); if (rm) rm.onclick = () => commit('');
+  ta.oninput = count; count();
+  document.body.appendChild(modal);
+  ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
+}
+
+function resetYear() {
+  const y = curYear();
+  if (!confirm(`Reset ${y} to the five star-rating categories? Your category names, the books you moved, and their order for ${y} will be replaced. Your title, intro and reviews are kept. Other years are not affected.`)) return;
+  const keep = state.years[y] ? { title: state.years[y].title, intro: state.years[y].intro, opts: state.years[y].opts, blurbs: state.years[y].blurbs } : null;
+  delete state.years[y];
+  const Y = ensureYear(y); if (keep) Object.assign(Y, keep);
+  save(); render();
+}
+
+/* ---------- Shareable page ---------- */
+async function toDataUrl(url) {
+  try {
+    const r = await fetch(url, { mode: 'cors' });
+    if (!r.ok) return null;
+    const blob = await r.blob();
+    if (!/^image\//.test(blob.type) || blob.size < 200) return null;   // skip 1x1 "no cover" pixels
+    return await new Promise(res => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = () => res(null); fr.readAsDataURL(blob); });
+  } catch { return null; }
+}
+let sharing = false;
+async function downloadSharePage() {
+  if (sharing) return;
+  const y = curYear(), Y = ensureYear(y);
+  const cats = Y.categories.filter(c => c.bookIds.length);
+  if (!cats.length) { toast(`No ${y} books to share yet.`); return; }
+  sharing = true;
+  const ids = cats.filter(c => c.style !== 'list').flatMap(c => c.bookIds), imgs = {};
+  let done = 0;
+  const progress = () => { if (ids.length) toast(`Preparing your page… covers ${done} of ${ids.length}`, 120000); };
+  progress();
+  const q = [...ids];
+  try {
+    await Promise.all([0, 1, 2, 3, 4, 5].map(async () => {
+      while (q.length) {
+        const id = q.shift(), b = state.books[id];
+        if (b.cover === null) { try { b.cover = (await resolveCover(b)) || 'none'; } catch { b.cover = 'none'; } paintCover(id); }
+        if (b.cover && b.cover !== 'none') imgs[id] = (await toDataUrl(b.cover)) || b.cover;   // embed; fall back to the link
+        done++; progress();
+      }
+    }));
+    save();
+    const html = sharePageHtml(Y, cats, imgs, y);
+    const file = ((Y.title || `My ${y} in Books`).replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-') || `Books-${y}`) + '.html';
+    download(file, html, 'text/html');
+    const embedded = Object.values(imgs).filter(u => u.startsWith('data:')).length;
+    toast(ids.length ? `Downloaded ${file}. ${embedded} of ${ids.length} covers are built into the file. Open it to check, then send or post it.` : `Downloaded ${file}. Open it to check, then send or post it.`, 9000);
+  } finally { sharing = false; }
+}
+function sharePageHtml(Y, cats, imgs, y) {
+  const title = Y.title.trim() || `My ${y} in Books`;
+  const opts = Y.opts || { ranks: true, stars: true }, blurbs = Y.blurbs || {};
+  const n = cats.reduce((t, c) => t + c.bookIds.length, 0);
+  const stars = b => { const st = opts.stars ? starsText(b.myRating) : ''; return st ? `<span class="s" aria-label="${b.myRating} stars">${st}</span>` : ''; };
+  const review = id => blurbs[id] ? `<p class="blurb">${esc(blurbs[id])}</p>` : '';
+  const coverBook = (id, i) => {
+    const b = state.books[id];
+    const img = imgs[id]
+      ? `<img src="${esc(imgs[id])}" alt="Cover of ${esc(b.title)}" loading="lazy">`
+      : `<div class="ph" style="background:hsl(${hueOf(b.title)} 38% 42%)">${esc(b.title)}</div>`;
+    return `<article class="book${blurbs[id] ? ' wide' : ''}"><div class="cover">${opts.ranks ? `<span class="rank">${i + 1}</span>` : ''}${img}</div>
+<div class="info"><div class="t">${esc(b.title)}</div><div class="a" title="${esc(b.authors)}">${esc(shortAuthors(b))}</div>${stars(b)}${review(id)}</div></article>`;
+  };
+  const listBook = (id, i) => {
+    const b = state.books[id];
+    return `<li${blurbs[id] ? ' class="wide"' : ''}>${opts.ranks ? `<span class="rank">${i + 1}</span>` : ''}<div><span class="lt">${esc(b.title)}</span> <span class="la">${esc(shortAuthors(b))}</span> ${stars(b)}${review(id)}</div></li>`;
+  };
+  const sections = cats.map(c => {
+    const body = c.style === 'list'
+      ? `<ol class="list${opts.ranks ? '' : ' plain'}">${c.bookIds.map(listBook).join('')}</ol>`
+      : `<div class="grid">${c.bookIds.map(coverBook).join('')}</div>`;
+    return `<section><h2>${esc(c.name)} <span>${c.bookIds.length}</span></h2>${body}</section>`;
+  }).join('\n');
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(title)}</title>
+<style>
+:root { --bg: #faf8f4; --ink: #1f1d1a; --muted: #6f6a62; --line: #e4e1da; --star: #b97b0c; }
+@media (prefers-color-scheme: dark) { :root { --bg: #17181a; --ink: #ebe8e2; --muted: #9b968d; --line: #33363b; --star: #e0a93c; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; line-height: 1.4; }
+main { max-width: 1100px; margin: 0 auto; padding: 44px 20px 60px; }
+h1 { font-size: clamp(28px, 5vw, 46px); margin: 0 0 10px; letter-spacing: -.02em; line-height: 1.1; }
+.intro { color: var(--muted); font-size: 17px; max-width: 680px; margin: 0 0 6px; white-space: pre-wrap; }
+.count { color: var(--muted); font-size: 14px; }
+section { margin-top: 40px; }
+h2 { font-size: 22px; margin: 0 0 16px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+h2 span { font-size: 14px; color: var(--muted); font-weight: 400; margin-left: 6px; }
+.s { color: var(--star); font-size: 13px; letter-spacing: 1px; white-space: nowrap; }
+.blurb { margin: 8px 0 0; font-size: 15px; line-height: 1.55; white-space: pre-wrap; max-width: 68ch; }
+.rank { font-variant-numeric: tabular-nums; font-weight: 700; }
+/* Covers */
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 24px 18px; }
+.book { display: flex; flex-direction: column; gap: 9px; }
+.book .info { display: flex; flex-direction: column; gap: 4px; }
+.cover { position: relative; aspect-ratio: 2 / 3; border-radius: 6px; overflow: hidden; background: var(--line); box-shadow: 0 1px 2px rgba(0,0,0,.1), 0 6px 16px rgba(0,0,0,.14); }
+.cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.cover .rank { position: absolute; top: 7px; left: 7px; background: rgba(0,0,0,.68); color: #fff; font-size: 12px; border-radius: 999px; padding: 1px 8px; }
+.ph { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; text-align: center; padding: 12%; color: #fff; font-weight: 600; font-size: 14px; }
+.t { font-weight: 600; font-size: 14px; }
+.a { color: var(--muted); font-size: 13px; }
+.book.wide { grid-column: 1 / -1; display: grid; grid-template-columns: 160px 1fr; gap: 22px; align-items: start; padding: 4px 0; }
+.book.wide .t { font-size: 18px; }
+.book.wide .a { font-size: 14px; }
+/* List */
+.list { list-style: none; margin: 0; padding: 0; columns: 2 340px; column-gap: 44px; }
+.list li { break-inside: avoid; display: grid; grid-template-columns: 2.2em 1fr; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.list.plain li { grid-template-columns: 1fr; }
+.list .rank { color: var(--muted); text-align: right; }
+.list .lt { font-weight: 600; }
+.list .la { color: var(--muted); }
+.list .la::before { content: "· "; }
+.list li.wide { column-span: all; padding: 12px 0; }
+footer { margin-top: 56px; color: var(--muted); font-size: 12px; text-align: center; }
+@media (max-width: 520px) {
+  main { padding: 28px 16px 48px; }
+  .grid { grid-template-columns: repeat(2, 1fr); gap: 20px 14px; }
+  .book.wide { grid-template-columns: 110px 1fr; gap: 14px; }
+  .list { columns: 1; }
+}
+@media print { body { background: #fff; color: #000; } .cover { box-shadow: none; } .book, .list li { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1>${esc(title)}</h1>
+${Y.intro.trim() ? `<p class="intro">${esc(Y.intro.trim())}</p>` : ''}
+<div class="count">${n} book${n === 1 ? '' : 's'}</div>
+</header>
+${sections}
+<footer>Made with GoodOrganizer</footer>
+</main>
+</body>
+</html>
+`;
 }
 
 /* ---------- Card menu ---------- */
@@ -1347,8 +1804,24 @@ function openMenu(anchor, id) {
   head('Position');
   btn('Move to top', () => { moveBook(id, cur.id, cur.bookIds[0]); render(); });
   btn('Move to bottom', () => { moveBook(id, cur.id, null); render(); });
-  hr(); head('Move to folder');
   const group = selected.has(id) ? selectedIds() : [id];
+  if (isYear()) {
+    hr(); head('Move to category');
+    if (group.length > 1) head(`${group.length} selected`);
+    for (const c of lists()) if (c !== cur || group.length > 1) btn(c.name, () => { moveBooks(group, c.id, null); clearSelection(); render(); toast(group.length > 1 ? `Moved ${group.length} books to "${c.name}".` : `Moved to "${c.name}".`); });
+    btn('+ New category…', () => {
+      const name = (prompt('Category name') || '').trim(); if (!name) return;
+      const c = { id: uid(), name, stars: null, bookIds: [] }; lists().push(c);
+      moveBooks(group, c.id, null); clearSelection(); render();
+    });
+    hr();
+    btn((ensureYear(curYear()).blurbs[id] ? 'Edit' : 'Write a') + ' review…', () => openBlurb(id));
+    btn('Open on Goodreads', () => window.open(`https://www.goodreads.com/book/show/${id}`, '_blank'));
+    btn('Choose a different cover…', () => chooseCover(id));
+    btn('Retry cover lookup', () => { b.cover = null; save(); paintCover(id); queued.delete(id); requestCover(id); });
+    return placeMenu(m, anchor);
+  }
+  hr(); head('Move to folder');
   if (group.length > 1) head(`${group.length} selected`);
   for (const f of state.folders) if (f !== cur || group.length > 1) btn(f.name, () => { moveBooks(group, f.id, null); clearSelection(); render(); toast(group.length > 1 ? `Moved ${group.length} books to "${f.name}".` : `Moved to "${f.name}".`); });
   btn('+ New folder…', () => {
@@ -1369,6 +1842,9 @@ function openMenu(anchor, id) {
   btn('Choose a different cover…', () => chooseCover(id));
   btn('Retry cover lookup', () => { b.cover = null; save(); paintCover(id); queued.delete(id); requestCover(id); });
 
+  placeMenu(m, anchor);
+}
+function placeMenu(m, anchor) {
   document.body.appendChild(m); menuEl = m;
   const x = anchor.clientX ?? anchor.getBoundingClientRect().left;
   const y = anchor.clientY ?? anchor.getBoundingClientRect().bottom;
@@ -1488,6 +1964,13 @@ function exportCsv() {
 $('#btn-import').onclick = () => $('#file-input').click();
 $('#file-input').onchange = e => { const f = e.target.files[0]; if (f) readFile(f, importCsvText); e.target.value = ''; };
 $('#btn-new-folder').onclick = addFolder;
+for (const b of document.querySelectorAll('.modes button')) b.onclick = () => setMode(b.dataset.mode);
+$('#year-select').onchange = e => { state.ui.year = +e.target.value; clearSelection(); $('#content').scrollTop = 0; save(); render(); };
+$('#btn-new-cat').onclick = addCategory;
+$('#btn-share').onclick = downloadSharePage;
+$('#btn-reset-cats').onclick = resetYear;
+$('#opt-ranks').onchange = e => { ensureYear(curYear()).opts.ranks = e.target.checked; save(); };
+$('#opt-stars').onchange = e => { ensureYear(curYear()).opts.stars = e.target.checked; save(); };
 $('#size').oninput = e => { state.ui.coverW = +e.target.value; document.documentElement.style.setProperty('--cover-w', state.ui.coverW + 'px'); save(); };
 $('#search').oninput = e => { state.ui.search = e.target.value; save(); renderMain(); };
 $('#btn-export-csv').onclick = exportCsv;
@@ -1539,7 +2022,7 @@ render();
 queueAllKinds();
 
 // Small hook for scripted loading/testing
-window.app = { get dragging() { return dragging; }, get sortableCount() { return sortables.sidebar.length + sortables.main.length; }, beginDrag, endDrag, flushDeferred, importCsvText, get state() { return state; }, render, save, moveBook, moveBooks, sortFolder, chooseCover, toggleSelect, selectedIds, setSelectMode, requestKind, resolveKind, classifyGenres, classifyCodes, queueAllKinds, genreTagsOf, autoGenres, get kindPending() { return kindQueue.length + activeKinds; },
+window.app = { openBlurb, shortAuthors, normDate, setMode, ensureYear, starLevel, downloadSharePage, sharePageHtml, curYear, get dragging() { return dragging; }, get sortableCount() { return sortables.sidebar.length + sortables.main.length; }, beginDrag, endDrag, flushDeferred, importCsvText, get state() { return state; }, render, save, moveBook, moveBooks, sortFolder, chooseCover, toggleSelect, selectedIds, setSelectMode, requestKind, resolveKind, classifyGenres, classifyCodes, queueAllKinds, genreTagsOf, autoGenres, get kindPending() { return kindQueue.length + activeKinds; },
   newFolder(name) { const f = { id: uid(), name, bookIds: [] }; state.folders.push(f); save(); render(); return f.id; } };
 })();
 </script>

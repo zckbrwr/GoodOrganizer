@@ -20,6 +20,20 @@ It is a single HTML file. There is nothing to install, no account, and no server
 - **Safe re-imports.** Load a fresh export any time. Your folders, order, tags, and covers are kept, new books land in Unsorted, and books that left your shelf are set aside rather than deleted.
 - **Export** your ordered list as CSV, or back up and restore everything as JSON.
 
+## Year in Books
+
+A second tab turns the books you **read** into a list you can share at the end of the year.
+
+- It picks up every book on your Goodreads **Read** shelf with a finish date in the chosen year. It starts on the current year, and the year picker shows every other year you have reads for.
+- Books start out sorted by your star rating: **5 stars, 4 stars, 3 stars, 2 stars and below, and Unrated**. Half stars round down, so 4½ goes under 4 stars.
+- That's only a starting point. Rename, add, delete, and reorder categories, and drag books within and between them, just like folders on the To-Read tab.
+- Choose how each category appears on the shared page: **Covers** or a compact **List** of titles and authors. Covers start on for 5 and 4 stars, so a big year doesn't turn into an endless wall of images.
+- Click any book to write a short **review**. On the shared page, a reviewed book gets a full row with your words beside it.
+- Switch the page's **ranking numbers** (1, 2, 3…) and **star ratings** on or off.
+- Give the page a title and a short intro, then click **Download shareable page**. You get one HTML file with the covers built in. Anyone can open it in a browser, on a phone or a computer, and it keeps working offline. Long author lists are shortened, like "Christopher Golden and 38 others".
+- Loading a newer export adds books you've finished since, filed by their star rating, and never rearranges the ones you've already placed.
+- Books without a finish date on Goodreads, and books on your did-not-finish shelf, aren't included.
+
 ## How to use it
 
 1. Open the [online version](https://zckbrwr.github.io/GoodOrganizer/GoodOrganizer.html), or download [`GoodOrganizer.html`](GoodOrganizer.html) and open it from your computer.
@@ -29,7 +43,7 @@ It is a single HTML file. There is nothing to install, no account, and no server
    - Click **Export Library**, wait a moment, then download the CSV.
 3. Drag the CSV onto the GoodOrganizer page, or click **Load Goodreads export**.
 
-Only books on your **to-read** shelf are loaded. Covers and genres fill in as you scroll.
+Your **to-read** shelf fills the To-Read tab, and your **read** shelf fills Year in Books. Covers and genres fill in as you scroll.
 
 To update later, export again from Goodreads and load the new file. Everything you've arranged is kept.
 
