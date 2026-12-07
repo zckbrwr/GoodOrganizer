@@ -30,8 +30,10 @@ A second tab turns the books you **read** into a list you can share at the end o
 - Choose how each category appears on the shared page: **Covers** or a compact **List** of titles and authors. Covers start on for 5 and 4 stars, so a big year doesn't turn into an endless wall of images.
 - Click any book to write a short **review**. On the shared page, a reviewed book gets a full row with your words beside it.
 - Switch the page's **ranking numbers** (1, 2, 3…) and **star ratings** on or off.
+- Add an optional header to the top of the page. Each item is off until you turn it on: **pages read**, **longest and shortest book**, and **most-read author**, all worked out from your Goodreads export.
+- Each category on the page gets its own color, matching the app, with a menu of categories at the top and reviews shown as pull quotes.
 - Give the page a title and a short intro, then click **Download shareable page**. You get one HTML file with the covers built in. Anyone can open it in a browser, on a phone or a computer, and it keeps working offline. Long author lists are shortened, like "Christopher Golden and 38 others".
-- Loading a newer export adds books you've finished since, filed by their star rating, and never rearranges the ones you've already placed.
+- Update it all year: the first export for a year sorts books by star rating, and every export after that adds only books you've finished since. They wait in an **Unsorted** category at the top, marked **New**, for you to place. Unsorted disappears once it's empty. Your categories, placements, order, reviews, and page settings are kept. If a book is missing from a file (an older export, or a date changed on Goodreads), its spot is saved, and it returns to exactly the same place when it reappears.
 - Books without a finish date on Goodreads, and books on your did-not-finish shelf, aren't included.
 
 ## How to use it

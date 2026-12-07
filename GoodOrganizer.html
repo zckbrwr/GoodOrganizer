@@ -179,7 +179,8 @@ details.gone summary { cursor: pointer; font-size: 12px; color: var(--muted); fo
 #selbar .n { font-weight: 600; margin-right: 4px; white-space: nowrap; }
 #selbar select { width: auto; padding: 5px 8px; }
 #selbar .sp { flex: 1; }
-.sortable-ghost { opacity: .35; }
+.sortable-ghost { opacity: .45; }
+.sortable-ghost .cover { outline: 2px dashed var(--accent); outline-offset: 3px; }
 .sortable-chosen .cover { outline: 2px solid var(--accent); }
 
 /* Empty state */
@@ -224,6 +225,8 @@ body.mode-year .card .tags { display: none; }
 .share-opts { display: flex; flex-direction: column; gap: 5px; font-size: 13px; }
 .share-opts label { display: flex; gap: 7px; align-items: center; cursor: pointer; }
 body.mode-year .card { cursor: pointer; }
+.card .nw { position: absolute; top: 6px; right: 6px; background: #2e9d5b; color: #fff; font-size: 10px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; border-radius: 999px; padding: 2px 8px; pointer-events: none; box-shadow: var(--shadow); transition: opacity .12s; }
+.card:hover .nw { opacity: 0; }
 .card .rv { position: absolute; left: 6px; bottom: 6px; background: var(--accent); color: var(--accent-ink); border-radius: 999px; font-size: 11px; font-weight: 700; padding: 2px 8px; pointer-events: none; box-shadow: var(--shadow); }
 .blurb-box { width: min(560px, 100%); }
 .blurb-box textarea { width: 100%; font: inherit; font-size: 15px; line-height: 1.5; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--ink); resize: vertical; min-height: 140px; }
@@ -231,6 +234,37 @@ body.mode-year .card { cursor: pointer; }
 .blurb-actions .sp { flex: 1; }
 .blurb-actions .n { font-size: 12px; color: var(--muted); }
 .lane.static > .lane-head::before { display: none; }
+
+/* Year in Books: each category is its own panel, colored by its star level */
+.lane.static {
+  --lane: hsl(var(--h, 210) var(--s, 60%) 50%);
+  background: var(--panel); border: 1px solid var(--line); border-left: 6px solid var(--lane);
+  border-radius: 12px; padding: 0 16px 16px; margin-bottom: 28px;
+  box-shadow: 0 1px 2px rgba(0,0,0,.05), 0 4px 14px rgba(0,0,0,.04);
+  transition: background .15s, box-shadow .15s, border-color .15s, opacity .15s;
+}
+.lane.static > .lane-head {
+  position: sticky; top: 0; z-index: 3; background: var(--panel);
+  margin: 0 -16px 14px; padding: 13px 16px 11px; border-bottom: 1px solid var(--line);
+  border-radius: 12px 12px 0 0; font-size: 17px;
+}
+.lane.static .grid { border: 0; padding: 2px 0 0; background: transparent; border-radius: 0; }
+.lane-dot { width: 11px; height: 11px; border-radius: 50%; background: hsl(var(--h, 210) var(--s, 60%) 50%); flex: none; box-shadow: 0 0 0 3px hsl(var(--h, 210) var(--s, 60%) 50% / .18); }
+.folder .lane-dot { width: 9px; height: 9px; box-shadow: none; }
+
+/* While dragging: the category under the pointer lights up, the others step back */
+body.is-dragging .lane.static:not(.drop-target) { opacity: .72; }
+.lane.static.drop-target {
+  background: hsl(var(--h, 210) var(--s, 60%) 50% / .09);
+  border-color: var(--lane);
+  box-shadow: 0 0 0 3px hsl(var(--h, 210) var(--s, 60%) 50% / .38), 0 8px 24px rgba(0,0,0,.08);
+}
+.lane.static.drop-target > .lane-head { background: hsl(var(--h, 210) var(--s, 60%) 50% / .16); }
+.lane.static.drop-target > .lane-head::after {
+  content: "Drop here"; order: 5; margin-left: 8px; font-size: 12px; font-weight: 700;
+  color: #fff; background: var(--lane); border-radius: 999px; padding: 2px 10px;
+}
+.lane:not(.static).drop-target .grid { border-color: var(--accent); border-style: solid; background: var(--hover); }
 .lane-head .lane-actions { margin-left: auto; display: flex; gap: 4px; opacity: 0; transition: opacity .12s; }
 .lane:hover .lane-head .lane-actions, .lane-head .lane-actions:focus-within { opacity: 1; }
 @media (max-width: 800px) { .lane-head .lane-actions { opacity: 1; } }
@@ -297,6 +331,8 @@ body.mode-year .card { cursor: pointer; }
       <label><input type="checkbox" id="opt-ranks"> Show ranking numbers (1, 2, 3…)</label>
       <label><input type="checkbox" id="opt-stars"> Show star ratings</label>
     </div>
+    <div class="side-head" style="margin-top:6px"><span>Page header</span></div>
+    <div class="share-opts" id="hdr-opts" title="Pick what appears at the top of the page you download. All are off until you turn them on."></div>
   </div>
 
   <div class="side-section only-year">
@@ -394,6 +430,8 @@ function load() {
       if (!state.folders.find(f => f.id === UNSORTED)) state.folders.unshift({ id: UNSORTED, name: 'Unsorted', bookIds: [] });
       if (!state.years || typeof state.years !== 'object') state.years = {};
       for (const b of Object.values(state.books)) { if (b.dateRead) b.dateRead = normDate(b.dateRead); if (b.added) b.added = normDate(b.added) || b.added; }
+      // Covers marked "no cover" by the older lookup (which gave up when a source timed out) get one more try
+      for (const b of Object.values(state.books)) if (b.cover === 'none' && b.coverV !== COVER_VERSION) b.cover = null;
       if (state.ui.mode !== 'year') state.ui.mode = 'toread';
     }
   } catch (e) { console.warn('Could not load saved state', e); }
@@ -513,7 +551,9 @@ function importCsvText(text) {
     else state.books[b.id] = Object.assign(b, { appTags: [], cover: null });
   }
   for (const b of Object.values(state.books)) if (b.shelf === 'read' && !seenRead.has(b.id)) b.shelf = '';
+  yearAdds = {}; yearParked = {};
   for (const y of Object.keys(state.years)) ensureYear(+y);
+  const newThisYear = yearAdds[thisYear()] || 0, parkedThisYear = yearParked[thisYear()] || 0;
   const readThisYear = readRows.filter(b => readYearOf(b) === thisYear()).length;
 
   state.lastImport = { when: new Date().toISOString(), total: rows.length, added: added.length, gone: gone.length };
@@ -522,11 +562,12 @@ function importCsvText(text) {
   render();
   queueAllKinds();
 
-  const parts = [`${rows.length} to-read books loaded.`, `${readThisYear} read in ${thisYear()}.`];
+  const parts = [`${rows.length} to-read books loaded.`, `${readThisYear} read in ${thisYear()}${newThisYear ? `, ${newThisYear} new → Unsorted in Year in Books` : ''}.`];
   if (added.length) parts.push(`${added.length} new → Unsorted.`);
   if (restored.length) parts.push(`${restored.length} back on your shelf → Unsorted.`);
   if (gone.length) parts.push(`${gone.length} left your shelf (see sidebar).`);
-  if (!added.length && !gone.length && !restored.length && Object.keys(state.books).length) parts.push('No changes since last time.');
+  if (parkedThisYear) parts.push(`${parkedThisYear} of your ${thisYear()} books ${parkedThisYear === 1 ? "isn't" : "aren't"} in this file; ${parkedThisYear === 1 ? 'its spot is' : 'their spots are'} saved if ${parkedThisYear === 1 ? 'it comes' : 'they come'} back.`);
+  if (!added.length && !gone.length && !restored.length && !newThisYear && !parkedThisYear && Object.keys(state.books).length) parts.push('No changes since last time.');
   toast(parts.join(' '), 7000);
 }
 
@@ -538,6 +579,7 @@ function readFile(file, cb) {
 
 /* ---------- Book operations ---------- */
 function moveBook(id, toFolderId, beforeId /* id to insert before, or null for end */) {
+  if (isYear()) clearFresh([id]);
   const from = folderOf(id);
   if (from) from.bookIds = from.bookIds.filter(x => x !== id);
   const to = folderById(toFolderId);
@@ -549,6 +591,7 @@ function moveBook(id, toFolderId, beforeId /* id to insert before, or null for e
 
 // Move several books (kept in their current relative order) into one folder
 function moveBooks(ids, toFolderId, beforeId) {
+  if (isYear()) clearFresh(ids);
   const order = [];
   for (const f of lists()) for (const id of f.bookIds) if (ids.includes(id)) order.push(id);
   for (const id of order) { const f = folderOf(id); if (f) f.bookIds = f.bookIds.filter(x => x !== id); }
@@ -700,7 +743,9 @@ function forgetGone(id) {
 }
 
 /* ---------- Covers ---------- */
-const coverQueue = []; const queued = new Set(); let activeLookups = 0; const MAX_LOOKUPS = 4;
+const coverQueue = []; const queued = new Set(); let activeLookups = 0; const MAX_LOOKUPS = 6;
+const coverTries = new Map(), coverStalled = new Set();   // lookups that failed only because a source didn't answer
+const COVER_VERSION = 2;  // bump to retry covers once that were marked "no cover" by an older, less careful lookup
 
 function requestCover(id) {
   const b = state.books[id];
@@ -713,31 +758,53 @@ function pumpCovers() {
     const b = state.books[id];
     if (!b) { queued.delete(id); continue; }
     activeLookups++;
-    resolveCover(b).then(url => {
-      b.cover = url || 'none'; save(); paintCover(id);
-    }).catch(() => { b.cover = 'none'; paintCover(id); })
+    resolveCover(b).then(r => {
+      if (r.url) { b.cover = r.url; coverStalled.delete(id); save(); paintCover(id); return; }
+      if (r.transient) {
+        // A source timed out or is down: keep looking later instead of deciding there's no cover
+        const n = (coverTries.get(id) || 0) + 1; coverTries.set(id, n);
+        if (n < 3) setTimeout(() => requestCover(id), Math.max(60000, olDownUntil - Date.now() + 2000));
+        else coverStalled.add(id);
+        paintCover(id); return;
+      }
+      b.cover = 'none'; b.coverV = COVER_VERSION; save(); paintCover(id);
+    }).catch(() => { paintCover(id); })
       .finally(() => { activeLookups--; queued.delete(id); setTimeout(pumpCovers, 150); });
   }
 }
 
-function imgOk(url, ms = 9000) {
+// Open Library sometimes goes down or crawls. After three requests in a row time out, skip it for a few
+// minutes so lookups move straight on to the other sources instead of waiting out every timeout.
+let olDownUntil = 0, olFails = 0;
+const isOL = url => /^https?:\/\/([a-z]+\.)?openlibrary\.org\//.test(url);
+const olDown = () => Date.now() < olDownUntil;
+function olReport(ok) { if (ok) { olFails = 0; return; } if (++olFails >= 3) { olDownUntil = Date.now() + 180000; olFails = 0; } }
+
+// 'ok' = a real image, 'no' = the source answered but has no cover, 'timeout' = it didn't answer (try again later)
+function imgCheck(url, ms = 7000) {
+  if (isOL(url) && olDown()) return Promise.resolve('timeout');
   return new Promise(res => {
     const im = new Image();
-    const t = setTimeout(() => { im.src = ''; res(false); }, ms);
-    im.onload = () => { clearTimeout(t); res(im.naturalWidth > 1); };
-    im.onerror = () => { clearTimeout(t); res(false); };
+    const t = setTimeout(() => { im.src = ''; if (isOL(url)) olReport(false); res('timeout'); }, ms);
+    im.onload = () => { clearTimeout(t); if (isOL(url)) olReport(true); res(im.naturalWidth > 1 ? 'ok' : 'no'); };
+    im.onerror = () => { clearTimeout(t); if (isOL(url)) olReport(true); res('no'); };
     im.src = url;
   });
 }
-async function fetchJson(url, ms = 15000) {
+const imgOk = async (url, ms) => (await imgCheck(url, ms)) === 'ok';
+// Returns the JSON, null when the source answered without a usable result, undefined when it didn't answer
+// (timeout, network error, or Open Library is being skipped), or 429/403 when it's refusing requests.
+async function fetchJson(url, ms = 12000) {
+  if (isOL(url) && olDown()) return undefined;
   const ctl = new AbortController();
   const t = setTimeout(() => ctl.abort(), ms);
   try {
     const r = await fetch(url, { signal: ctl.signal });
+    if (isOL(url)) olReport(r.status < 500);
     if (r.status === 429 || r.status === 403) return r.status;
-    if (!r.ok) return null;
+    if (!r.ok) return r.status >= 500 ? undefined : null;
     return await r.json();
-  } catch { return null; } finally { clearTimeout(t); }
+  } catch { if (isOL(url)) olReport(false); return undefined; } finally { clearTimeout(t); }
 }
 const cleanTitle = t => t.replace(/\s*\(.*?\)\s*/g, ' ').split(':')[0].replace(/\s+/g, ' ').trim();
 const q = encodeURIComponent;
@@ -749,12 +816,14 @@ async function googleCover(query) {
   if (j === 429) { googleBlocked = true; return null; }
   return googleThumb(j);
 }
-async function olSearchCover(params) {
+async function olSearchCover(params, note) {
   const ol = await fetchJson(`https://openlibrary.org/search.json?${params}&limit=5&fields=cover_i`);
+  if (ol === undefined) { note(); return null; }
   const doc = ol && ol.docs && ol.docs.find(d => d.cover_i);
   if (!doc) return null;
   const url = `https://covers.openlibrary.org/b/id/${doc.cover_i}-L.jpg?default=false`;
-  return (await imgOk(url)) ? url : null;
+  const r = await imgCheck(url); if (r === 'timeout') note();
+  return r === 'ok' ? url : null;
 }
 function isbn10Of(b) {
   if (b.isbn && b.isbn.length === 10) return b.isbn;
@@ -768,9 +837,12 @@ function isbn10Of(b) {
 const amazonCoverUrl = isbn10 => `https://images-na.ssl-images-amazon.com/images/P/${isbn10}.01.LZZZZZZZ.jpg`;
 
 let appleNext = 0, appleBlockedUntil = 0;
-async function appleFetch(url) {
+// Apple allows roughly one search every 3 seconds. Background genre lookups (low) only go when Apple is free, and
+// cover lookups won't wait more than 20 seconds, so one kind of lookup can never stall the other.
+async function appleFetch(url, { low = false, maxWait = 20000 } = {}) {
   if (Date.now() < appleBlockedUntil) return 'blocked';
   const wait = appleNext - Date.now();
+  if ((low && wait > 0) || wait > maxWait) return 'busy';
   appleNext = Math.max(appleNext, Date.now()) + 3300;
   if (wait > 0) await new Promise(r => setTimeout(r, wait));
   const j = await fetchJson(url);
@@ -779,8 +851,9 @@ async function appleFetch(url) {
 }
 const lastWord = s => (s || '').trim().toLowerCase().split(/\s+/).pop();
 const norm = s => (s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-async function appleCandidates(title, author) {
+async function appleCandidates(title, author, note = () => {}) {
   const j = await appleFetch(`https://itunes.apple.com/search?term=${q(title + ' ' + author)}&media=ebook&entity=ebook&limit=12`);
+  if (j === 'blocked' || j === 'busy' || j === undefined) note();
   const results = (j && j.results) || [];
   const t = norm(title), a = lastWord(author);
   return results
@@ -789,28 +862,41 @@ async function appleCandidates(title, author) {
     .map(r => r.artworkUrl100.replace(/\/\d+x\d+bb\.jpg$/, '/600x600bb.jpg'));
 }
 
+// Finds a cover. Returns { url } on success, or { url: null, transient } where transient means some source
+// didn't answer, so the book should be tried again later rather than marked as having no cover.
 async function resolveCover(b) {
   const isbns = [b.isbn13, b.isbn].filter(Boolean);
   const title = cleanTitle(b.title), author = b.author;
-  // 1. Open Library cover by ISBN
-  for (const isbn of isbns) {
-    const url = `https://covers.openlibrary.org/b/isbn/${isbn}-L.jpg?default=false`;
-    if (await imgOk(url)) return url;
-  }
-  // 2. Amazon product image by ISBN-10 (returns a 1x1 pixel when missing)
+  let transient = false;
+  const note = () => { transient = true; };
+  // 1. Open Library and Amazon by ISBN, checked at the same time. Open Library's cover is preferred, but once
+  //    Amazon has one we wait at most 1.5 seconds more for Open Library, so a slow Open Library can't hold things up.
   const i10 = isbn10Of(b);
-  if (i10 && await imgOk(amazonCoverUrl(i10))) return amazonCoverUrl(i10);
-  // 3. Open Library search by ISBN (other editions' covers)
-  for (const isbn of isbns) { const u = await olSearchCover(`isbn=${isbn}`); if (u) return u; }
-  // 4. Open Library search by title + author
-  const u4 = await olSearchCover(`title=${q(title)}&author=${q(author)}`); if (u4) return u4;
-  // 5. Apple Books by title + author (good for Kindle-only editions with no ISBN)
-  const apple = await appleCandidates(title, author);
-  for (const u of apple.slice(0, 2)) if (await imgOk(u)) return u;
-  // 6. Google Books, best effort (rate-limits keyless requests on some networks)
-  for (const isbn of isbns) { const g = await googleCover(`isbn:${isbn}`); if (g) return g; }
-  const g2 = await googleCover(`intitle:${q('"' + title + '"')}+inauthor:${q('"' + author + '"')}`); if (g2) return g2;
-  return null;
+  const olP = (async () => {
+    for (const isbn of isbns) {
+      const url = `https://covers.openlibrary.org/b/isbn/${isbn}-L.jpg?default=false`;
+      const r = await imgCheck(url); if (r === 'ok') return url; if (r === 'timeout') { note(); return null; }
+    }
+    return null;
+  })();
+  const amzP = (async () => { if (!i10) return null; const r = await imgCheck(amazonCoverUrl(i10)); if (r === 'timeout') note(); return r === 'ok' ? amazonCoverUrl(i10) : null; })();
+  const first = await Promise.race([
+    olP.then(u => ({ ol: u })),
+    amzP.then(u => u ? new Promise(res => setTimeout(() => res({ amazon: u }), 1500)) : new Promise(() => {})),
+  ]);
+  if (first.ol) return { url: first.ol };
+  if (first.amazon) return { url: first.amazon };
+  const amazon = await amzP; if (amazon) return { url: amazon };
+  // 2. Open Library search by ISBN (other editions' covers), then by title + author
+  for (const isbn of isbns) { const u = await olSearchCover(`isbn=${isbn}`, note); if (u) return { url: u }; }
+  const u4 = await olSearchCover(`title=${q(title)}&author=${q(author)}`, note); if (u4) return { url: u4 };
+  // 3. Apple Books by title + author (good for Kindle-only editions with no ISBN)
+  const apple = await appleCandidates(title, author, note);
+  for (const u of apple.slice(0, 2)) if (await imgOk(u)) return { url: u };
+  // 4. Google Books, best effort (rate-limits keyless requests on some networks)
+  for (const isbn of isbns) { const g = await googleCover(`isbn:${isbn}`); if (g) return { url: g }; }
+  const g2 = await googleCover(`intitle:${q('"' + title + '"')}+inauthor:${q('"' + author + '"')}`); if (g2) return { url: g2 };
+  return { url: null, transient };
 }
 function googleThumb(j) {
   const il = j && j.items && j.items[0] && j.items[0].volumeInfo && j.items[0].volumeInfo.imageLinks;
@@ -890,9 +976,11 @@ async function resolveKind(b) {
   if (kind === '?' && codes.length) kind = classifyCodes(codes); // Dewey / LC classes
   if (kind === '?') kind = classifyGenres(subj, true);           // weak keywords last
   if (kind !== '?') return { kind, subjects, subjectsMore, genres: clean(subj).slice(0, 8).concat(subj.length ? [] : codes.slice(0, 2)) };
-  // 2. Apple Books genre taxonomy (throttled)
-  const j = await appleFetch(`https://itunes.apple.com/search?term=${q(title + ' ' + author)}&media=ebook&entity=ebook&limit=8`);
-  if (j === 'blocked') return { kind: undefined, genres: [] }; // try again later
+  // Open Library didn't answer (it may be down): wait for it rather than sending every book to Apple
+  if (netFail) return { kind: undefined, waitForOL: true, genres: [] };
+  // 2. Apple Books genre taxonomy, only when Apple is free
+  const j = await appleFetch(`https://itunes.apple.com/search?term=${q(title + ' ' + author)}&media=ebook&entity=ebook&limit=8`, { low: true });
+  if (j === 'blocked' || j === 'busy') return { kind: undefined, busy: true, genres: [] }; // try again shortly
   const hit = ((j && j.results) || []).find(r => norm(r.trackName).startsWith(t.split(' ').slice(0, 2).join(' ')) && (!a || norm(r.artistName).includes(a)) && !/study guide|summary|workbook/i.test(r.trackName || ''));
   const genres = hit ? (hit.genres || []).filter(x => x !== 'Books') : [];
   const k3 = classifyGenres(genres);
@@ -902,9 +990,11 @@ async function resolveKind(b) {
 const KIND_VERSION = 3;
 const SUBJECTS_VERSION = 2; // bump when the subject data the genre tags use changes shape // bump when the classifier improves, so old "unknown" results are retried
 const kindQueue = []; const kindQueued = new Set(); const kindTries = {}; let activeKinds = 0; const MAX_KINDS = 4;
+const kindWaiting = new Set();   // books waiting to be tried again (a source was down or busy)
+function retryKindLater(id, ms) { kindWaiting.add(id); setTimeout(() => { kindWaiting.delete(id); requestKind(id); renderGenreProgress(); }, ms); }
 function requestKind(id) {
   const b = state.books[id];
-  if (!b || (b.kind !== undefined && b.subjectsV === SUBJECTS_VERSION) || kindQueued.has(id)) return;
+  if (!b || (b.kind !== undefined && b.subjectsV === SUBJECTS_VERSION) || kindQueued.has(id) || kindWaiting.has(id)) return;
   kindQueued.add(id); kindQueue.push(id); pumpKinds(); renderGenreProgress();
 }
 // Look up every book that has no genre yet, in shelf order, without waiting for it to scroll into view
@@ -919,8 +1009,11 @@ function pumpKinds() {
     resolveKind(b).then(r => {
         if (b.kind !== undefined && b.subjectsV === SUBJECTS_VERSION) return;
         if (r.kind === undefined) {
+          // Not the book's fault: a source is down or busy. Try again later, spread out, without counting it as a failure.
+          if (r.waitForOL) { retryKindLater(id, Math.max(30000, olDownUntil - Date.now()) + Math.random() * 60000); return; }
+          if (r.busy) { retryKindLater(id, 8000 + Math.random() * 20000); return; }
           kindTries[id] = (kindTries[id] || 0) + 1;
-          if (kindTries[id] < 4) { setTimeout(() => requestKind(id), Math.max(15000 * kindTries[id], appleBlockedUntil - Date.now() + 1000)); return; }
+          if (kindTries[id] < 4) { retryKindLater(id, Math.max(15000 * kindTries[id], appleBlockedUntil - Date.now() + 1000)); return; }
           r = { kind: '?', genres: [], subjects: b.subjects || [], subjectsMore: b.subjectsMore || [] };
         }
         const known = b.kind === 'fiction' || b.kind === 'nonfiction';
@@ -935,10 +1028,12 @@ function pumpKinds() {
 let genreTimer = null, genreWasPending = false, genreTagsDirty = false;
 function updateGenreCounts() {
   const el = $('#genre-progress'); if (!el) return 0;
-  const pending = kindQueue.length + activeKinds;
+  const pending = kindQueue.length + activeKinds + kindWaiting.size;
   const counts = { fiction: 0, nonfiction: 0, '?': 0 };
   for (const f of state.folders) for (const id of f.bookIds) { const b = state.books[id]; if (b && b.kind in counts) counts[b.kind]++; }
-  el.textContent = pending ? `Finding genres… ${pending} to go. Genre filters update when this finishes.` : '';
+  el.textContent = !pending ? ''
+    : olDown() && kindWaiting.size ? `Genre lookups paused: Open Library isn't responding. ${pending} will resume on their own when it's back.`
+    : `Finding genres… ${pending} to go. Genre filters update when this finishes.`;
   const opt = $('#f-kind').options;
   opt[1].textContent = `Fiction only (${counts.fiction})`;
   opt[2].textContent = `Nonfiction only (${counts.nonfiction})`;
@@ -1056,13 +1151,15 @@ function coverEl(b) {
   if (b.cover && b.cover !== 'none') {
     const img = document.createElement('img');
     img.src = b.cover; img.alt = ''; img.loading = 'lazy'; img.draggable = false;
-    img.onerror = () => { b.cover = 'none'; save(); paintCover(b.id); };
+    // If it can't load right now (the source may be down), show the title card but keep the saved cover for next time
+    img.onerror = () => { const ph = document.createElement('div'); ph.className = 'ph'; ph.style.setProperty('--h', hueOf(b.title)); ph.textContent = b.title; img.replaceWith(ph); };
     return img;
   }
+  const pending = b.cover === null && !coverStalled.has(b.id);
   const ph = document.createElement('div');
-  ph.className = 'ph' + (b.cover === null ? ' pending' : '');
+  ph.className = 'ph' + (pending ? ' pending' : '');
   ph.style.setProperty('--h', hueOf(b.title));
-  ph.textContent = b.cover === null ? 'Finding cover…' : b.title;
+  ph.textContent = pending ? 'Finding cover…' : b.title;
   return ph;
 }
 function hueOf(s) { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) % 360; return h; }
@@ -1122,10 +1219,22 @@ function folderUnderPointer() {
 document.addEventListener('pointermove', e => {
   lastPointer.x = e.clientX; lastPointer.y = e.clientY;
   if (!dragging || !dragMoved || !document.querySelector('.sortable-fallback')) return;
+  document.body.classList.add('is-dragging');
   const f = folderUnderPointer();
   document.querySelectorAll('.folder.over').forEach(el => { if (el !== f) el.classList.remove('over'); });
   if (f) f.classList.add('over');
+  // The category (or folder lane) the book would land in; a sidebar row points at its lane too
+  let lane = null;
+  if (f) lane = document.querySelector(`.lane[data-cat="${f.dataset.folder}"]`);
+  if (!lane) for (const el of document.elementsFromPoint(lastPointer.x, lastPointer.y)) { const l = el.closest && el.closest('.lane'); if (l) { lane = l; break; } }
+  document.querySelectorAll('.lane.drop-target').forEach(el => { if (el !== lane) el.classList.remove('drop-target'); });
+  if (lane) lane.classList.add('drop-target');
 }, true);
+function clearDragHighlights() {
+  document.body.classList.remove('is-dragging');
+  document.querySelectorAll('.lane.drop-target').forEach(el => el.classList.remove('drop-target'));
+  document.querySelectorAll('.folder.over').forEach(el => el.classList.remove('over'));
+}
 function makeSortable(area, el, opts) { const s = new Sortable(el, Object.assign({}, DRAG_OPTS, opts)); sortables[area].push(s); return s; }
 // After a drop, let the drag library finish its own cleanup before the page is rebuilt.
 let lastDropAt = 0;
@@ -1141,7 +1250,7 @@ const deferred = { render: false, sidebar: false, main: false, tags: false, pain
 // a redraw in between also loses the drag.
 function beginDrag() { clearTimeout(dragWatchdog); dragging = true; dragMoved = false; }
 function dragStarted() { dragMoved = true; }
-function endDrag() { dragging = false; dragMoved = false; }
+function endDrag() { dragging = false; dragMoved = false; clearDragHighlights(); }
 // Pressed and released without dragging (a click): release the hold. After a real drag, onEnd does it.
 function releaseIfClick() { if (dragging && !dragMoved) { endDrag(); setTimeout(flushDeferred, 0); } }
 function flushDeferred() {
@@ -1424,7 +1533,7 @@ function cardEl(b, pos) {
     card = document.createElement('div');
     card.className = 'card'; card.dataset.id = b.id;
     card.innerHTML = `
-      <div class="cover"><span class="pos"></span><button class="more" title="Options" aria-label="Options">⋯</button><span class="chk" title="Select"></span><span class="rv" hidden>✎ Review</span></div>
+      <div class="cover"><span class="pos"></span><button class="more" title="Options" aria-label="Options">⋯</button><span class="chk" title="Select"></span><span class="rv" hidden>✎ Review</span><span class="nw" hidden>New</span></div>
       <div class="t" title="${esc(b.title)}">${esc(b.title)}</div>
       <div class="a" title="${esc(b.authors)}">${esc(shortAuthors(b))}</div>
       <div class="m">${metaHtml(b)}</div>
@@ -1444,10 +1553,22 @@ function cardEl(b, pos) {
   card.classList.toggle('selected', selected.has(b.id));
   card.querySelector('.pos').textContent = pos;
   paintBlurb(b.id, card);
+  paintFresh(b.id, card);
   paintTags(b.id, card);
   if (b.cover === null) io.observe(card);
   return card;
 }
+
+// A color per category: fixed for the star levels, picked from a palette for the user's own categories
+const STAR_HUES = { 5: 42, 4: 145, 3: 205, 2: 275, 0: 0 };
+const OWN_HUES = [12, 330, 180, 95, 250, 28, 300, 160];
+function catColor(c) {
+  if (c.unsorted) return { h: 0, s: '0%' };
+  if (c.stars !== null && c.stars !== undefined && c.stars in STAR_HUES) return { h: STAR_HUES[c.stars], s: c.stars === 0 ? '0%' : '68%' };
+  let n = 0; for (const ch of String(c.id)) n = (n * 31 + ch.charCodeAt(0)) % 997;
+  return { h: OWN_HUES[n % OWN_HUES.length], s: '62%' };
+}
+const colorStyle = c => { const k = catColor(c); return `--h:${k.h};--s:${k.s}`; };
 
 // "Christopher Golden and 31 others" instead of every contributor; the full list stays in the tooltip
 function shortAuthors(b) {
@@ -1479,25 +1600,71 @@ const undatedReads = () => Object.values(state.books).filter(b => b.shelf === 'r
 
 // Create a year's categories the first time, then keep them in step with the latest export: drop books no
 // longer read that year, and file newly read ones by stars. Placements and order the user made are kept.
-function ensureYear(y) {
-  let Y = state.years[y], changed = false;
-  if (!Y) { Y = state.years[y] = { title: `My ${y} in Books`, intro: '', categories: STAR_CATS.map(([stars, name]) => ({ id: uid(), name, stars, bookIds: [] })) }; changed = true; }
+// How many books each year gained in the latest reconcile (read by the import message)
+let yearAdds = {}, yearParked = {};
+function ensureYear(y, quiet = false) {   // quiet: re-filing your own changes, not new reads
+  let Y = state.years[y], changed = false, created = false;
+  if (!Y) { Y = state.years[y] = { title: `My ${y} in Books`, intro: '', categories: STAR_CATS.map(([stars, name]) => ({ id: uid(), name, stars, bookIds: [] })) }; changed = true; created = true; }
+  if (!Y.parked) { Y.parked = {}; changed = true; }   // id -> { cat, before, idx }: where a book sat before it went missing from an export
+  if (!Y.fresh) { Y.fresh = {}; changed = true; }     // id -> true: added by an import and not yet moved by you
   if (!Y.opts) { Y.opts = { ranks: true, stars: true }; changed = true; }
+  if (!Y.opts.header) { Y.opts.header = {}; changed = true; }   // header items are all off until switched on
+  for (const k of ['popular', 'gem', 'genres']) if (k in Y.opts.header) { delete Y.opts.header[k]; changed = true; }   // removed items
   if (!Y.blurbs) { Y.blurbs = {}; changed = true; }
   // How each category appears on the shared page: covers for 5 and 4 stars and your own categories, a list for the rest
   for (const c of Y.categories) if (!c.style) { c.style = (c.stars === 5 || c.stars === 4 || (c.stars === null && !c.unsorted)) ? 'covers' : 'list'; changed = true; }
   const books = readBooksIn(y).sort((a, b) => (b.myRating - a.myRating) || a.dateRead.localeCompare(b.dateRead));
   const inYear = new Set(books.map(b => b.id));
-  for (const c of Y.categories) { const keep = c.bookIds.filter(id => inYear.has(id)); if (keep.length !== c.bookIds.length) { c.bookIds = keep; changed = true; } }
+  // A book missing from this export (older file, date changed on Goodreads, shelved elsewhere) is set aside with its
+  // spot remembered, so if it comes back it returns exactly where you put it instead of being re-filed.
+  for (const c of Y.categories) {
+    if (!c.bookIds.some(id => !inYear.has(id))) continue;
+    c.bookIds.forEach((id, i) => {
+      if (inYear.has(id)) return;
+      Y.parked[id] = { cat: c.id, before: c.bookIds.slice(i + 1).find(x => inYear.has(x)) || null, idx: i };
+      yearParked[y] = (yearParked[y] || 0) + 1;   // a New badge stays with the book until you place it
+    });
+    c.bookIds = c.bookIds.filter(id => inYear.has(id)); changed = true;
+  }
   const placed = new Set(Y.categories.flatMap(c => c.bookIds));
+  const returning = books.filter(b => !placed.has(b.id) && Y.parked[b.id]).sort((a, b) => Y.parked[a.id].idx - Y.parked[b.id].idx);
+  for (const b of returning) {
+    const spot = Y.parked[b.id]; delete Y.parked[b.id];
+    const c = Y.categories.find(c => c.id === spot.cat); if (!c) continue;   // its category was deleted: file it as new below
+    const i = spot.before ? c.bookIds.indexOf(spot.before) : -1;
+    if (i >= 0) c.bookIds.splice(i, 0, b.id); else c.bookIds.push(b.id);
+    placed.add(b.id); changed = true;
+  }
+  let added = 0;
   for (const b of books) {
     if (placed.has(b.id)) continue;
-    let c = Y.categories.find(c => c.stars === starLevel(b.myRating));
-    if (!c) { c = Y.categories.find(c => c.unsorted); if (!c) { c = { id: uid(), name: 'Unsorted', stars: null, unsorted: true, bookIds: [] }; Y.categories.push(c); } }
+    // The first fill of a year sorts books by star rating. After that the categories are yours, so new reads
+    // wait in Unsorted (at the top) for you to place. Re-filing after you delete a category still uses stars.
+    let c = (created || quiet) ? Y.categories.find(c => c.stars === starLevel(b.myRating)) : null;
+    if (!c) {
+      c = Y.categories.find(c => c.unsorted);
+      if (!c) { c = { id: uid(), name: 'Unsorted', stars: null, unsorted: true, style: 'list', bookIds: [] }; Y.categories.unshift(c); }
+    }
     c.bookIds.push(b.id); changed = true;
+    if (!created && !quiet) { Y.fresh[b.id] = true; added++; }
   }
+  // Unsorted is an inbox: once you've placed everything in it, it goes away until the next new reads arrive
+  const emptyInbox = Y.categories.findIndex(c => c.unsorted && !c.bookIds.length);
+  if (emptyInbox >= 0 && Y.categories.length > 1) { Y.categories.splice(emptyInbox, 1); changed = true; }
+  if (added) yearAdds[y] = (yearAdds[y] || 0) + added;
   if (changed) save();
   return Y;
+}
+const freshCount = Y => Object.keys(Y.fresh || {}).filter(id => Y.categories.some(c => c.bookIds.includes(id))).length;
+function clearFresh(ids) {
+  const Y = state.years[curYear()]; if (!Y || !Y.fresh) return;
+  for (const id of ids || Object.keys(Y.fresh)) { delete Y.fresh[id]; paintFresh(id); }
+  save();
+}
+function paintFresh(id, cardArg) {
+  const card = cardArg || cardCache.get(id); if (!card) return;
+  const nw = card.querySelector('.nw'); if (!nw) return;
+  nw.hidden = !(isYear() && state.years[curYear()] && (state.years[curYear()].fresh || {})[id]);
 }
 
 function setMode(m) {
@@ -1514,6 +1681,7 @@ function renderYearSidebar() {
   $('#year-select').innerHTML = yearsWithReads().map(v => `<option value="${v}"${v === y ? ' selected' : ''}>${v}</option>`).join('');
   $('#opt-ranks').checked = !!Y.opts.ranks;
   $('#opt-stars').checked = !!Y.opts.stars;
+  renderHeaderOpts(Y);
   const nu = undatedReads();
   $('#year-note').textContent = nu ? `${nu} read book${nu === 1 ? ' has' : 's have'} no finish date on Goodreads, so ${nu === 1 ? "it isn't" : "they aren't"} in any year.` : '';
   const ul = $('#cat-list'); ul.innerHTML = '';
@@ -1521,7 +1689,8 @@ function renderYearSidebar() {
     const li = document.createElement('li');
     li.className = 'folder'; li.dataset.folder = c.id;
     li.title = 'Click to jump to it. Double-click to rename. Drop books here to move them.';
-    li.innerHTML = `<span class="grip" title="Drag to reorder categories">⋮</span><span class="name">${esc(c.name)}</span><span class="count">${c.bookIds.length}</span>`;
+    li.setAttribute('style', colorStyle(c));
+    li.innerHTML = `<span class="grip" title="Drag to reorder categories">⋮</span><span class="lane-dot"></span><span class="name">${esc(c.name)}</span><span class="count">${c.bookIds.length}</span>`;
     li.onclick = () => { const lane = document.querySelector(`.lane[data-cat="${c.id}"]`); if (lane) lane.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
     li.ondblclick = () => renameCategory(c.id);
     ul.appendChild(li);
@@ -1541,7 +1710,9 @@ function renderYearMain() {
   const tb = $('#toolbar'), content = $('#content');
   const y = curYear(), Y = ensureYear(y);
   const total = Y.categories.reduce((n, c) => n + c.bookIds.length, 0);
+  const nFresh = freshCount(Y);
   tb.innerHTML = `<h2>Year in Books</h2><span class="count">${total} book${total === 1 ? '' : 's'} read in ${y}</span>
+    ${nFresh ? `<span class="count" style="color:#2e9d5b;font-weight:600" title="Added by your latest Goodreads export and not yet moved">${nFresh} new</span><button class="small ghost" id="clear-new" title="Remove the New badges. Moving a book also clears its badge.">Clear</button>` : ''}
     <span class="spacer"></span>
     <button class="small" id="select-mode" title="Click books to select them. Or Cmd/Ctrl-click and Shift-click any time.">Select</button>
     <button class="small" id="new-cat-top">+ Category</button>
@@ -1549,6 +1720,7 @@ function renderYearMain() {
   $('#select-mode').onclick = () => setSelectMode(!selectMode);
   $('#select-mode').classList.toggle('on', selectMode);
   $('#new-cat-top').onclick = addCategory;
+  const cn = $('#clear-new'); if (cn) cn.onclick = () => { clearFresh(); render(); };
   $('#share-top').onclick = downloadSharePage;
 
   const head = document.createElement('div'); head.className = 'year-head';
@@ -1567,7 +1739,8 @@ function renderYearMain() {
     const ids = visibleIds(c);
     const d = document.createElement('section');
     d.className = 'lane static' + (c.style === 'list' ? ' as-list' : ''); d.dataset.cat = c.id;
-    d.innerHTML = `<div class="lane-head">${esc(c.name)} <span class="count">${ids.length}${ids.length !== c.bookIds.length ? ' of ' + c.bookIds.length : ''}</span>
+    d.setAttribute('style', colorStyle(c));
+    d.innerHTML = `<div class="lane-head"><span class="lane-dot"></span>${esc(c.name)} <span class="count">${ids.length}${ids.length !== c.bookIds.length ? ' of ' + c.bookIds.length : ''}</span>
       <span class="share-style" title="How this category appears on your shared page">On shared page:
         <span class="seg"><button data-style="covers" class="${c.style === 'covers' ? 'on' : ''}">Covers</button><button data-style="list" class="${c.style === 'list' ? 'on' : ''}">List</button></span></span>
       <span class="lane-actions"><button class="small ghost" data-act="rename">Rename</button><button class="small ghost" data-act="delete">Delete</button></span></div>`;
@@ -1598,9 +1771,9 @@ function renameCategory(id) {
 function deleteCategory(id) {
   const Y = ensureYear(curYear()); const c = Y.categories.find(x => x.id === id); if (!c) return;
   if (Y.categories.length === 1) { toast('A year needs at least one category.'); return; }
-  if (c.bookIds.length && !confirm(`Delete "${c.name}"? Its ${c.bookIds.length} book${c.bookIds.length === 1 ? '' : 's'} go back to their star-rating category, or to Unsorted if that category is gone.`)) return;
+  if (c.bookIds.length && !confirm(`Delete "${c.name}"? Its ${c.bookIds.length} book${c.bookIds.length === 1 ? '' : 's'} go back to their star-rating category, or to Unsorted if that one is gone too.`)) return;
   Y.categories = Y.categories.filter(x => x !== c);
-  ensureYear(curYear());           // re-files the orphaned books
+  ensureYear(curYear(), true);     // re-files the orphaned books (not marked New)
   save(); render();
 }
 function paintBlurb(id, cardArg) {
@@ -1665,59 +1838,126 @@ async function toDataUrl(url) {
     return await new Promise(res => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = () => res(null); fr.readAsDataURL(blob); });
   } catch { return null; }
 }
+/* ---------- Page header items (all opt-in) ---------- */
+const HDR_ITEMS = [
+  ['pages',   'Pages read'],
+  ['extent',  'Longest & shortest book'],
+  ['author',  'Most-read author'],
+];
+function renderHeaderOpts(Y) {
+  const box = $('#hdr-opts'); if (!box) return;
+  const h = Y.opts.header || {};
+  box.innerHTML = HDR_ITEMS.map(([k, label]) => `<label><input type="checkbox" data-hdr="${k}"${h[k] ? ' checked' : ''}> ${esc(label)}</label>`).join('');
+  for (const cb of box.querySelectorAll('[data-hdr]')) cb.onchange = () => {
+    Y.opts.header = Object.assign({}, Y.opts.header, { [cb.dataset.hdr]: cb.checked }); save();
+  };
+}
+const yearBooks = Y => Y.categories.flatMap(c => c.bookIds).map(id => state.books[id]).filter(Boolean);
+async function inPool(items, n, fn) { const q = [...items]; await Promise.all(Array.from({ length: n }, async () => { while (q.length) await fn(q.shift()); })); }
+
+// Everything the header shows, computed from the year's books
+function headerStats(Y, h) {
+  const books = yearBooks(Y), out = { count: books.length };
+  const paged = books.filter(b => b.pages);
+  if (h.pages && paged.length) {
+    out.pages = paged.reduce((t, b) => t + b.pages, 0);
+    const longest = paged.reduce((a, b) => b.pages > a.pages ? b : a);
+    const copies = out.pages / longest.pages;
+    if (copies >= 2) out.pagesLike = `About ${Math.round(copies)} copies of ${longest.title.replace(/\s*\(.*?\)\s*$/, '')}`;
+  }
+  if (h.extent && paged.length >= 2) {
+    const sorted = [...paged].sort((a, b) => b.pages - a.pages);
+    out.longest = sorted[0]; out.shortest = sorted[sorted.length - 1];
+  }
+  if (h.author && books.length) {
+    const counts = new Map();
+    for (const b of books) { const a = (b.author || '').replace(/\s+/g, ' ').trim(); if (a) counts.set(a, (counts.get(a) || 0) + 1); }
+    const max = Math.max(...counts.values());
+    out.authors = counts.size;
+    out.topAuthors = max >= 2 ? [...counts].filter(([, n]) => n === max).map(([a]) => a).slice(0, 2) : [];
+    out.topAuthorCount = max;
+  }
+  return out;
+}
+
 let sharing = false;
 async function downloadSharePage() {
   if (sharing) return;
   const y = curYear(), Y = ensureYear(y);
   const cats = Y.categories.filter(c => c.bookIds.length);
   if (!cats.length) { toast(`No ${y} books to share yet.`); return; }
+  const inbox = cats.find(c => c.unsorted);
+  if (inbox && !confirm(`${inbox.bookIds.length} book${inbox.bookIds.length === 1 ? ' is' : 's are'} still in "${inbox.name}". Download anyway? ${inbox.bookIds.length === 1 ? 'It' : 'They'} will appear under "${inbox.name}" on the page.`)) return;
   sharing = true;
-  const ids = cats.filter(c => c.style !== 'list').flatMap(c => c.bookIds), imgs = {};
-  let done = 0;
-  const progress = () => { if (ids.length) toast(`Preparing your page… covers ${done} of ${ids.length}`, 120000); };
-  progress();
-  const q = [...ids];
+  const h = Y.opts.header || {};
   try {
-    await Promise.all([0, 1, 2, 3, 4, 5].map(async () => {
-      while (q.length) {
-        const id = q.shift(), b = state.books[id];
-        if (b.cover === null) { try { b.cover = (await resolveCover(b)) || 'none'; } catch { b.cover = 'none'; } paintCover(id); }
-        if (b.cover && b.cover !== 'none') imgs[id] = (await toDataUrl(b.cover)) || b.cover;   // embed; fall back to the link
-        done++; progress();
-      }
-    }));
+    const stats = headerStats(Y, h);
+    // Covers for every book shown as a cover
+    const ids = cats.filter(c => c.style !== 'list').flatMap(c => c.bookIds);
+    const imgs = {};
+    let done = 0;
+    if (ids.length) toast(`Preparing your page… covers 0 of ${ids.length}`, 120000);
+    await inPool(ids, 6, async id => {
+      const b = state.books[id];
+      if (b.cover === null) { try { const r = await resolveCover(b); b.cover = r.url || (r.transient ? null : 'none'); } catch {} paintCover(id); }
+      if (b.cover && b.cover !== 'none') imgs[id] = (await toDataUrl(b.cover)) || b.cover;   // embed; fall back to the link
+      done++; toast(`Preparing your page… covers ${done} of ${ids.length}`, 120000);
+    });
     save();
-    const html = sharePageHtml(Y, cats, imgs, y);
+    const html = sharePageHtml(Y, cats, imgs, y, stats);
     const file = ((Y.title || `My ${y} in Books`).replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-') || `Books-${y}`) + '.html';
     download(file, html, 'text/html');
     const embedded = Object.values(imgs).filter(u => u.startsWith('data:')).length;
     toast(ids.length ? `Downloaded ${file}. ${embedded} of ${ids.length} covers are built into the file. Open it to check, then send or post it.` : `Downloaded ${file}. Open it to check, then send or post it.`, 9000);
   } finally { sharing = false; }
 }
-function sharePageHtml(Y, cats, imgs, y) {
+
+function sharePageHtml(Y, cats, imgs, y, stats = { count: cats.reduce((t, c) => t + c.bookIds.length, 0) }) {
   const title = Y.title.trim() || `My ${y} in Books`;
   const opts = Y.opts || { ranks: true, stars: true }, blurbs = Y.blurbs || {};
-  const n = cats.reduce((t, c) => t + c.bookIds.length, 0);
-  const stars = b => { const st = opts.stars ? starsText(b.myRating) : ''; return st ? `<span class="s" aria-label="${b.myRating} stars">${st}</span>` : ''; };
-  const review = id => blurbs[id] ? `<p class="blurb">${esc(blurbs[id])}</p>` : '';
+  const fmt = n => Number(n).toLocaleString('en-US');
+  const short = t => t.replace(/\s*\((?:[^()]*#\d+[^()]*)\)\s*$/, '');            // drop "(Series, #1)"
+  const hsl = (c, l = 46, a) => { const k = catColor(c); return a == null ? `hsl(${k.h} ${k.s} ${l}%)` : `hsl(${k.h} ${k.s} ${l}% / ${a})`; };
+  const vars = c => { const k = catColor(c); return `--h:${k.h};--s:${k.s}`; };
+  const starsOf = b => { const st = opts.stars ? starsText(b.myRating) : ''; return st ? `<span class="s" aria-label="${b.myRating} stars">${st}</span>` : ''; };
+  const coverImg = b => imgs[b.id]
+    ? `<img src="${esc(imgs[b.id])}" alt="Cover of ${esc(b.title)}">`
+    : `<div class="ph" style="--ph:${hueOf(b.title)}">${esc(b.title)}</div>`;
+  const quote = id => blurbs[id] ? `<blockquote>${esc(blurbs[id])}</blockquote>` : '';
+
+  // ----- header -----
+  const tiles = [];
+  if (stats.pages) tiles.push(`<div class="stat"><b>${fmt(stats.pages)}</b><span>pages read</span>${stats.pagesLike ? `<small>${esc(stats.pagesLike)}</small>` : ''}</div>`);
+  if (stats.longest) tiles.push(`<div class="stat two"><div><em>Longest</em><b>${esc(short(stats.longest.title))}</b><span>${fmt(stats.longest.pages)} pages</span></div><div><em>Shortest</em><b>${esc(short(stats.shortest.title))}</b><span>${fmt(stats.shortest.pages)} pages</span></div></div>`);
+  if (stats.authors) tiles.push(stats.topAuthors.length
+    ? `<div class="stat"><em>Most-read author</em><b>${esc(stats.topAuthors.join(' & '))}</b><span>${stats.topAuthorCount} books${stats.topAuthors.length > 1 ? ' each' : ''}</span><small>${fmt(stats.authors)} different authors in all</small></div>`
+    : `<div class="stat"><b>${fmt(stats.authors)}</b><span>different authors</span></div>`);
+  const stripe = cats.map(c => hsl(c, 52)).join(',');
+  const hero = `<section class="hero" style="--stripe:linear-gradient(90deg,${cats.length > 1 ? stripe : stripe + ',' + stripe})">
+<div class="eyebrow">${y} · ${fmt(stats.count)} book${stats.count === 1 ? '' : 's'}</div>
+<h1>${esc(title)}</h1>
+${Y.intro.trim() ? `<p class="intro">${esc(Y.intro.trim())}</p>` : ''}
+${tiles.length ? `<div class="stats n${tiles.length}">${tiles.join('')}</div>` : ''}
+</section>`;
+
+  // ----- categories -----
+  const chips = cats.length > 1 ? `<nav class="chips">${cats.map((c, i) => `<a class="chip" href="#c${i + 1}" style="${vars(c)}"><i></i>${esc(c.name)}<b>${c.bookIds.length}</b></a>`).join('')}</nav>` : '';
   const coverBook = (id, i) => {
-    const b = state.books[id];
-    const img = imgs[id]
-      ? `<img src="${esc(imgs[id])}" alt="Cover of ${esc(b.title)}" loading="lazy">`
-      : `<div class="ph" style="background:hsl(${hueOf(b.title)} 38% 42%)">${esc(b.title)}</div>`;
-    return `<article class="book${blurbs[id] ? ' wide' : ''}"><div class="cover">${opts.ranks ? `<span class="rank">${i + 1}</span>` : ''}${img}</div>
-<div class="info"><div class="t">${esc(b.title)}</div><div class="a" title="${esc(b.authors)}">${esc(shortAuthors(b))}</div>${stars(b)}${review(id)}</div></article>`;
+    const b = state.books[id], rk = opts.ranks ? `<span class="rk">${i + 1}</span>` : '';
+    if (blurbs[id]) return `<article class="feat"><div class="cv">${rk}${coverImg(b)}</div><div class="fi"><div class="t">${esc(b.title)}</div><div class="a" title="${esc(b.authors)}">${esc(shortAuthors(b))}</div>${starsOf(b)}</div>${quote(id)}</article>`;
+    return `<article class="bk"><div class="cv">${rk}${coverImg(b)}</div><div class="t">${esc(b.title)}</div><div class="a" title="${esc(b.authors)}">${esc(shortAuthors(b))}</div>${starsOf(b)}</article>`;
   };
   const listBook = (id, i) => {
     const b = state.books[id];
-    return `<li${blurbs[id] ? ' class="wide"' : ''}>${opts.ranks ? `<span class="rank">${i + 1}</span>` : ''}<div><span class="lt">${esc(b.title)}</span> <span class="la">${esc(shortAuthors(b))}</span> ${stars(b)}${review(id)}</div></li>`;
+    return `<li${blurbs[id] ? ' class="wide"' : ''}>${opts.ranks ? `<span class="rn">${i + 1}</span>` : ''}<div><span class="lt">${esc(b.title)}</span> <span class="la">${esc(shortAuthors(b))}</span> ${starsOf(b)}${quote(id)}</div></li>`;
   };
-  const sections = cats.map(c => {
+  const sections = cats.map((c, i) => {
     const body = c.style === 'list'
       ? `<ol class="list${opts.ranks ? '' : ' plain'}">${c.bookIds.map(listBook).join('')}</ol>`
       : `<div class="grid">${c.bookIds.map(coverBook).join('')}</div>`;
-    return `<section><h2>${esc(c.name)} <span>${c.bookIds.length}</span></h2>${body}</section>`;
+    return `<section id="c${i + 1}" class="cat" style="${vars(c)}"><header class="ch"><span class="badge">${esc(c.name)}</span><span class="cnt">${c.bookIds.length} book${c.bookIds.length === 1 ? '' : 's'}</span></header>${body}</section>`;
   }).join('\n');
+
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -1725,59 +1965,79 @@ function sharePageHtml(Y, cats, imgs, y) {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(title)}</title>
 <style>
-:root { --bg: #faf8f4; --ink: #1f1d1a; --muted: #6f6a62; --line: #e4e1da; --star: #b97b0c; }
-@media (prefers-color-scheme: dark) { :root { --bg: #17181a; --ink: #ebe8e2; --muted: #9b968d; --line: #33363b; --star: #e0a93c; } }
-* { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--ink); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; line-height: 1.4; }
-main { max-width: 1100px; margin: 0 auto; padding: 44px 20px 60px; }
-h1 { font-size: clamp(28px, 5vw, 46px); margin: 0 0 10px; letter-spacing: -.02em; line-height: 1.1; }
-.intro { color: var(--muted); font-size: 17px; max-width: 680px; margin: 0 0 6px; white-space: pre-wrap; }
-.count { color: var(--muted); font-size: 14px; }
-section { margin-top: 40px; }
-h2 { font-size: 22px; margin: 0 0 16px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
-h2 span { font-size: 14px; color: var(--muted); font-weight: 400; margin-left: 6px; }
-.s { color: var(--star); font-size: 13px; letter-spacing: 1px; white-space: nowrap; }
-.blurb { margin: 8px 0 0; font-size: 15px; line-height: 1.55; white-space: pre-wrap; max-width: 68ch; }
-.rank { font-variant-numeric: tabular-nums; font-weight: 700; }
-/* Covers */
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 24px 18px; }
-.book { display: flex; flex-direction: column; gap: 9px; }
-.book .info { display: flex; flex-direction: column; gap: 4px; }
-.cover { position: relative; aspect-ratio: 2 / 3; border-radius: 6px; overflow: hidden; background: var(--line); box-shadow: 0 1px 2px rgba(0,0,0,.1), 0 6px 16px rgba(0,0,0,.14); }
-.cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.cover .rank { position: absolute; top: 7px; left: 7px; background: rgba(0,0,0,.68); color: #fff; font-size: 12px; border-radius: 999px; padding: 1px 8px; }
-.ph { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; text-align: center; padding: 12%; color: #fff; font-weight: 600; font-size: 14px; }
-.t { font-weight: 600; font-size: 14px; }
-.a { color: var(--muted); font-size: 13px; }
-.book.wide { grid-column: 1 / -1; display: grid; grid-template-columns: 160px 1fr; gap: 22px; align-items: start; padding: 4px 0; }
-.book.wide .t { font-size: 18px; }
-.book.wide .a { font-size: 14px; }
-/* List */
-.list { list-style: none; margin: 0; padding: 0; columns: 2 340px; column-gap: 44px; }
-.list li { break-inside: avoid; display: grid; grid-template-columns: 2.2em 1fr; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); }
-.list.plain li { grid-template-columns: 1fr; }
-.list .rank { color: var(--muted); text-align: right; }
-.list .lt { font-weight: 600; }
-.list .la { color: var(--muted); }
-.list .la::before { content: "· "; }
-.list li.wide { column-span: all; padding: 12px 0; }
-footer { margin-top: 56px; color: var(--muted); font-size: 12px; text-align: center; }
-@media (max-width: 520px) {
-  main { padding: 28px 16px 48px; }
-  .grid { grid-template-columns: repeat(2, 1fr); gap: 20px 14px; }
-  .book.wide { grid-template-columns: 110px 1fr; gap: 14px; }
-  .list { columns: 1; }
+:root { --bg:#f7f4ee; --paper:#fffdf9; --ink:#1e1b17; --muted:#6d675e; --line:#e6e0d5; --star:#c08415; --serif:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif; }
+@media (prefers-color-scheme: dark) { :root { --bg:#141517; --paper:#1d1f22; --ink:#ece8e1; --muted:#9d978d; --line:#30333a; --star:#e3ab3e; } }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; }
+main { max-width:1040px; margin:0 auto; padding:36px 20px 64px; }
+/* Header */
+.hero { background:var(--paper); border:1px solid var(--line); border-radius:20px; padding:30px 30px 24px; box-shadow:0 1px 2px rgba(0,0,0,.04),0 10px 30px rgba(0,0,0,.05); position:relative; overflow:hidden; }
+.hero::before { content:""; position:absolute; inset:0 0 auto 0; height:6px; background:var(--stripe); }
+.eyebrow { font-size:12px; letter-spacing:.14em; text-transform:uppercase; color:var(--muted); font-weight:700; }
+h1 { font-family:var(--serif); font-size:clamp(32px,5.5vw,52px); line-height:1.05; margin:6px 0 10px; letter-spacing:-.01em; }
+.intro { font-size:17px; color:var(--muted); max-width:640px; margin:0 0 6px; white-space:pre-wrap; }
+.stats { display:grid; gap:12px; margin-top:20px; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); }
+.stats.n3 { grid-template-columns:1fr 1.6fr 1fr; }
+.stat { background:var(--bg); border-radius:14px; padding:13px 15px; display:flex; flex-direction:column; gap:2px; }
+.stat b { font-family:var(--serif); font-size:26px; line-height:1.15; }
+.stat span { font-size:13px; color:var(--muted); }
+.stat small { font-size:12px; color:var(--muted); margin-top:4px; }
+.stat em { font-style:normal; font-size:11px; letter-spacing:.1em; text-transform:uppercase; font-weight:700; color:var(--muted); }
+.stat.two { flex-direction:row; gap:16px; }
+.stat.two > div { flex:1; display:flex; flex-direction:column; gap:2px; min-width:0; }
+.stat.two b { font-size:18px; }
+/* Category menu */
+.chips { display:flex; flex-wrap:wrap; gap:8px; margin:20px 0 6px; }
+.chip { --c:hsl(var(--h) var(--s) 48%); display:inline-flex; align-items:center; gap:7px; text-decoration:none; color:var(--ink); background:var(--paper); border:1px solid var(--line); border-radius:999px; padding:6px 12px 6px 10px; font-size:13px; font-weight:600; }
+.chip i { width:10px; height:10px; border-radius:50%; background:var(--c); }
+.chip b { font-weight:600; color:var(--muted); }
+.chip:hover { border-color:var(--c); }
+/* Categories */
+.cat { --c:hsl(var(--h) var(--s) 46%); --tint:hsl(var(--h) var(--s) 50% / .08); margin-top:26px; background:linear-gradient(180deg,var(--tint),transparent 160px),var(--paper); border:1px solid var(--line); border-top:5px solid var(--c); border-radius:18px; padding:16px 20px 20px; }
+.ch { display:flex; align-items:center; gap:12px; margin-bottom:16px; }
+.badge { background:var(--c); color:#fff; font-family:var(--serif); font-size:20px; font-weight:700; padding:4px 14px; border-radius:10px; }
+.cnt { color:var(--muted); font-size:14px; }
+.grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(98px,1fr)); gap:20px 14px; }
+.bk { display:flex; flex-direction:column; gap:3px; }
+.cv { position:relative; aspect-ratio:2/3; border-radius:5px; overflow:hidden; background:var(--line); box-shadow:0 1px 2px rgba(0,0,0,.12),0 5px 12px rgba(0,0,0,.12); margin-bottom:6px; }
+.cv img { width:100%; height:100%; object-fit:cover; display:block; }
+.ph { width:100%; height:100%; display:flex; align-items:center; justify-content:center; text-align:center; padding:10%; color:#fff; font-weight:700; font-size:12px; background:hsl(var(--ph,200) 38% 42%); }
+.rk { position:absolute; z-index:1; top:5px; left:5px; min-width:22px; height:22px; display:grid; place-items:center; border-radius:999px; background:var(--c); color:#fff; font-size:11px; font-weight:800; box-shadow:0 1px 3px rgba(0,0,0,.3); padding:0 6px; }
+.t { font-weight:650; font-size:13px; line-height:1.25; }
+.a { color:var(--muted); font-size:12px; }
+.s { color:var(--star); font-size:12px; letter-spacing:1px; white-space:nowrap; }
+.feat { grid-column:1/-1; display:grid; grid-template-columns:118px 1fr; grid-template-rows:auto 1fr; column-gap:20px; background:var(--tint); border:1px solid hsl(var(--h) var(--s) 50% / .25); border-radius:14px; padding:16px; }
+.feat .cv { grid-row:1/span 2; margin:0; }
+.feat .fi { display:flex; flex-direction:column; gap:2px; }
+.feat .t { font-family:var(--serif); font-size:21px; }
+.feat .a { font-size:14px; }
+blockquote { position:relative; margin:12px 0 0; padding:2px 0 0 30px; font-family:var(--serif); font-size:17px; line-height:1.5; max-width:62ch; white-space:pre-wrap; }
+blockquote::before { content:"\\201C"; position:absolute; left:0; top:-12px; font-size:48px; line-height:1; color:var(--c); font-family:Georgia,serif; }
+.list { list-style:none; margin:0; padding:0; columns:2 330px; column-gap:36px; }
+.list li { break-inside:avoid; display:grid; grid-template-columns:28px 1fr; gap:10px; padding:8px 0; border-bottom:1px solid var(--line); }
+.list.plain li { grid-template-columns:1fr; }
+.list .rn { width:24px; height:24px; display:grid; place-items:center; border-radius:50%; background:hsl(var(--h) var(--s) 50% / .14); color:var(--c); font-size:11px; font-weight:800; margin-top:1px; }
+.lt { font-weight:650; }
+.la { color:var(--muted); }
+.la::before { content:"· "; }
+.list li.wide { column-span:all; background:var(--tint); border:0; border-radius:12px; padding:12px; margin-bottom:6px; }
+.list li.wide blockquote { font-size:16px; }
+footer { margin-top:44px; text-align:center; color:var(--muted); font-size:12px; }
+@media (max-width:720px) { .stats.n3 { grid-template-columns:1fr; } }
+@media (max-width:520px) {
+  main { padding:18px 12px 48px; } .hero { padding:24px 18px 18px; } .cat { padding:14px 14px 16px; }
+  .grid { grid-template-columns:repeat(3,1fr); gap:16px 10px; }
+  .feat { grid-template-columns:84px 1fr; grid-template-rows:auto auto; column-gap:14px; }
+  .feat .cv { grid-row:1; } .feat blockquote { grid-column:1/-1; }
+  .list { columns:1; }
 }
-@media print { body { background: #fff; color: #000; } .cover { box-shadow: none; } .book, .list li { break-inside: avoid; } }
+@media print { body { background:#fff; } .hero, .cat { box-shadow:none; } .cv { box-shadow:none; } .cat, .bk, .feat, .list li { break-inside:avoid; } .chips { display:none; } }
 </style>
 </head>
 <body>
 <main>
-<header>
-<h1>${esc(title)}</h1>
-${Y.intro.trim() ? `<p class="intro">${esc(Y.intro.trim())}</p>` : ''}
-<div class="count">${n} book${n === 1 ? '' : 's'}</div>
-</header>
+${hero}
+${chips}
 ${sections}
 <footer>Made with GoodOrganizer</footer>
 </main>
@@ -1995,6 +2255,7 @@ $('#restore-input').onchange = e => {
 };
 $('#btn-retry-covers').onclick = () => {
   let n = 0;
+  coverTries.clear(); coverStalled.clear();
   for (const b of Object.values(state.books)) if (b.cover === 'none') { b.cover = null; n++; }
   save(); render(); toast(n ? `Retrying ${n} covers as they scroll into view.` : 'No missing covers.');
 };
@@ -2022,7 +2283,7 @@ render();
 queueAllKinds();
 
 // Small hook for scripted loading/testing
-window.app = { openBlurb, shortAuthors, normDate, setMode, ensureYear, starLevel, downloadSharePage, sharePageHtml, curYear, get dragging() { return dragging; }, get sortableCount() { return sortables.sidebar.length + sortables.main.length; }, beginDrag, endDrag, flushDeferred, importCsvText, get state() { return state; }, render, save, moveBook, moveBooks, sortFolder, chooseCover, toggleSelect, selectedIds, setSelectMode, requestKind, resolveKind, classifyGenres, classifyCodes, queueAllKinds, genreTagsOf, autoGenres, get kindPending() { return kindQueue.length + activeKinds; },
+window.app = { get appleWait() { return Math.max(0, appleNext - Date.now()); }, resolveCover, imgCheck, get olDownUntil() { return olDownUntil; }, clearFresh, freshCount, headerStats, openBlurb, shortAuthors, normDate, setMode, ensureYear, starLevel, downloadSharePage, sharePageHtml, curYear, get dragging() { return dragging; }, get sortableCount() { return sortables.sidebar.length + sortables.main.length; }, beginDrag, endDrag, flushDeferred, importCsvText, get state() { return state; }, render, save, moveBook, moveBooks, sortFolder, chooseCover, toggleSelect, selectedIds, setSelectMode, requestKind, resolveKind, classifyGenres, classifyCodes, queueAllKinds, genreTagsOf, autoGenres, get kindPending() { return kindQueue.length + activeKinds; },
   newFolder(name) { const f = { id: uid(), name, bookIds: [] }; state.folders.push(f); save(); render(); return f.id; } };
 })();
 </script>
