@@ -1924,6 +1924,10 @@ function sharePageHtml(Y, cats, imgs, y, stats = { count: cats.reduce((t, c) => 
     ? `<img src="${esc(imgs[b.id])}" alt="Cover of ${esc(b.title)}">`
     : `<div class="ph" style="--ph:${hueOf(b.title)}">${esc(b.title)}</div>`;
   const quote = id => blurbs[id] ? `<blockquote>${esc(blurbs[id])}</blockquote>` : '';
+  // Each title opens the book's Goodreads page (the Book Id comes straight from the Goodreads export)
+  const grTitle = (b, cls = '') => /^\d+$/.test(b.id)
+    ? `<a class="gr${cls ? ' ' + cls : ''}" href="https://www.goodreads.com/book/show/${b.id}" target="_blank" rel="noopener" title="Open on Goodreads">${esc(b.title)}</a>`
+    : (cls ? `<span class="${cls}">${esc(b.title)}</span>` : esc(b.title));
 
   // ----- header -----
   const tiles = [];
@@ -1934,9 +1938,14 @@ function sharePageHtml(Y, cats, imgs, y, stats = { count: cats.reduce((t, c) => 
     : `<div class="stat"><b>${fmt(stats.authors)}</b><span>different authors</span></div>`);
   const stripe = cats.map(c => hsl(c, 52)).join(',');
   const hero = `<section class="hero" style="--stripe:linear-gradient(90deg,${cats.length > 1 ? stripe : stripe + ',' + stripe})">
-<div class="eyebrow">${y} · ${fmt(stats.count)} book${stats.count === 1 ? '' : 's'}</div>
+<div class="top">
+<div class="headline">
+<div class="eyebrow">${y} · Year in Books</div>
 <h1>${esc(title)}</h1>
 ${Y.intro.trim() ? `<p class="intro">${esc(Y.intro.trim())}</p>` : ''}
+</div>
+<div class="total" aria-label="${fmt(stats.count)} books read in ${y}"><b>${fmt(stats.count)}</b><span>book${stats.count === 1 ? '' : 's'}<br>read in ${y}</span></div>
+</div>
 ${tiles.length ? `<div class="stats n${tiles.length}">${tiles.join('')}</div>` : ''}
 </section>`;
 
@@ -1944,18 +1953,18 @@ ${tiles.length ? `<div class="stats n${tiles.length}">${tiles.join('')}</div>` :
   const chips = cats.length > 1 ? `<nav class="chips">${cats.map((c, i) => `<a class="chip" href="#c${i + 1}" style="${vars(c)}"><i></i>${esc(c.name)}<b>${c.bookIds.length}</b></a>`).join('')}</nav>` : '';
   const coverBook = (id, i) => {
     const b = state.books[id], rk = opts.ranks ? `<span class="rk">${i + 1}</span>` : '';
-    if (blurbs[id]) return `<article class="feat"><div class="cv">${rk}${coverImg(b)}</div><div class="fi"><div class="t">${esc(b.title)}</div><div class="a" title="${esc(b.authors)}">${esc(shortAuthors(b))}</div>${starsOf(b)}</div>${quote(id)}</article>`;
-    return `<article class="bk"><div class="cv">${rk}${coverImg(b)}</div><div class="t">${esc(b.title)}</div><div class="a" title="${esc(b.authors)}">${esc(shortAuthors(b))}</div>${starsOf(b)}</article>`;
+    if (blurbs[id]) return `<article class="feat"><div class="cv">${rk}${coverImg(b)}</div><div class="fi"><div class="t">${grTitle(b)}</div><div class="a" title="${esc(b.authors)}">${esc(shortAuthors(b))}</div>${starsOf(b)}</div>${quote(id)}</article>`;
+    return `<article class="bk"><div class="cv">${rk}${coverImg(b)}</div><div class="t">${grTitle(b)}</div><div class="a" title="${esc(b.authors)}">${esc(shortAuthors(b))}</div>${starsOf(b)}</article>`;
   };
   const listBook = (id, i) => {
     const b = state.books[id];
-    return `<li${blurbs[id] ? ' class="wide"' : ''}>${opts.ranks ? `<span class="rn">${i + 1}</span>` : ''}<div><span class="lt">${esc(b.title)}</span> <span class="la">${esc(shortAuthors(b))}</span> ${starsOf(b)}${quote(id)}</div></li>`;
+    return `<li${blurbs[id] ? ' class="wide"' : ''}>${opts.ranks ? `<span class="rn">${i + 1}</span>` : ''}<div>${grTitle(b, 'lt')} <span class="la">${esc(shortAuthors(b))}</span> ${starsOf(b)}${quote(id)}</div></li>`;
   };
   const sections = cats.map((c, i) => {
     const body = c.style === 'list'
       ? `<ol class="list${opts.ranks ? '' : ' plain'}">${c.bookIds.map(listBook).join('')}</ol>`
       : `<div class="grid">${c.bookIds.map(coverBook).join('')}</div>`;
-    return `<section id="c${i + 1}" class="cat" style="${vars(c)}"><header class="ch"><span class="badge">${esc(c.name)}</span><span class="cnt">${c.bookIds.length} book${c.bookIds.length === 1 ? '' : 's'}</span></header>${body}</section>`;
+    return `<section id="c${i + 1}" class="cat" style="${vars(c)}"><header class="ch"><span class="badge">${esc(c.name)}</span><span class="cnt"><b>${c.bookIds.length}</b><i>book${c.bookIds.length === 1 ? '' : 's'}</i></span></header>${body}</section>`;
   }).join('\n');
 
   return `<!doctype html>
@@ -1973,6 +1982,11 @@ main { max-width:1040px; margin:0 auto; padding:36px 20px 64px; }
 /* Header */
 .hero { background:var(--paper); border:1px solid var(--line); border-radius:20px; padding:30px 30px 24px; box-shadow:0 1px 2px rgba(0,0,0,.04),0 10px 30px rgba(0,0,0,.05); position:relative; overflow:hidden; }
 .hero::before { content:""; position:absolute; inset:0 0 auto 0; height:6px; background:var(--stripe); }
+.top { display:flex; gap:24px; align-items:flex-start; justify-content:space-between; }
+.headline { flex:1; min-width:0; }
+.total { flex:none; display:flex; align-items:center; gap:12px; margin-top:4px; }
+.total b { font-family:var(--serif); font-size:clamp(60px,9vw,92px); line-height:.85; font-weight:700; letter-spacing:-.03em; background:var(--stripe); -webkit-background-clip:text; background-clip:text; color:transparent; -webkit-text-fill-color:transparent; padding-bottom:6px; }
+.total span { font-size:12px; letter-spacing:.12em; text-transform:uppercase; font-weight:800; color:var(--muted); line-height:1.4; }
 .eyebrow { font-size:12px; letter-spacing:.14em; text-transform:uppercase; color:var(--muted); font-weight:700; }
 h1 { font-family:var(--serif); font-size:clamp(32px,5.5vw,52px); line-height:1.05; margin:6px 0 10px; letter-spacing:-.01em; }
 .intro { font-size:17px; color:var(--muted); max-width:640px; margin:0 0 6px; white-space:pre-wrap; }
@@ -1996,7 +2010,11 @@ h1 { font-family:var(--serif); font-size:clamp(32px,5.5vw,52px); line-height:1.0
 .cat { --c:hsl(var(--h) var(--s) 46%); --tint:hsl(var(--h) var(--s) 50% / .08); margin-top:26px; background:linear-gradient(180deg,var(--tint),transparent 160px),var(--paper); border:1px solid var(--line); border-top:5px solid var(--c); border-radius:18px; padding:16px 20px 20px; }
 .ch { display:flex; align-items:center; gap:12px; margin-bottom:16px; }
 .badge { background:var(--c); color:#fff; font-family:var(--serif); font-size:20px; font-weight:700; padding:4px 14px; border-radius:10px; }
-.cnt { color:var(--muted); font-size:14px; }
+.cnt { margin-left:auto; display:flex; align-items:baseline; gap:7px; color:var(--c); }
+.cnt b { font-family:var(--serif); font-size:36px; line-height:1; font-weight:700; letter-spacing:-.02em; }
+.cnt i { font-style:normal; font-size:11px; letter-spacing:.12em; text-transform:uppercase; font-weight:800; color:var(--muted); }
+a.gr { color:inherit; text-decoration:none; background-image:linear-gradient(var(--c),var(--c)); background-size:0 2px; background-position:0 100%; background-repeat:no-repeat; transition:background-size .18s ease; }
+a.gr:hover, a.gr:focus-visible { background-size:100% 2px; outline:none; }
 .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(98px,1fr)); gap:20px 14px; }
 .bk { display:flex; flex-direction:column; gap:3px; }
 .cv { position:relative; aspect-ratio:2/3; border-radius:5px; overflow:hidden; background:var(--line); box-shadow:0 1px 2px rgba(0,0,0,.12),0 5px 12px rgba(0,0,0,.12); margin-bottom:6px; }
@@ -2023,15 +2041,18 @@ blockquote::before { content:"\\201C"; position:absolute; left:0; top:-12px; fon
 .list li.wide { column-span:all; background:var(--tint); border:0; border-radius:12px; padding:12px; margin-bottom:6px; }
 .list li.wide blockquote { font-size:16px; }
 footer { margin-top:44px; text-align:center; color:var(--muted); font-size:12px; }
+footer a { color:inherit; font-weight:700; text-decoration:underline; text-underline-offset:3px; }
+footer a:hover { color:var(--ink); }
 @media (max-width:720px) { .stats.n3 { grid-template-columns:1fr; } }
 @media (max-width:520px) {
   main { padding:18px 12px 48px; } .hero { padding:24px 18px 18px; } .cat { padding:14px 14px 16px; }
+  .top { flex-direction:column; gap:6px; } .total b { font-size:64px; } .cnt b { font-size:30px; }
   .grid { grid-template-columns:repeat(3,1fr); gap:16px 10px; }
   .feat { grid-template-columns:84px 1fr; grid-template-rows:auto auto; column-gap:14px; }
   .feat .cv { grid-row:1; } .feat blockquote { grid-column:1/-1; }
   .list { columns:1; }
 }
-@media print { body { background:#fff; } .hero, .cat { box-shadow:none; } .cv { box-shadow:none; } .cat, .bk, .feat, .list li { break-inside:avoid; } .chips { display:none; } }
+@media print { body { background:#fff; } .total b { background:none; color:#1e1b17; -webkit-text-fill-color:#1e1b17; } .hero, .cat { box-shadow:none; } .cv { box-shadow:none; } .cat, .bk, .feat, .list li { break-inside:avoid; } .chips { display:none; } }
 </style>
 </head>
 <body>
@@ -2039,7 +2060,7 @@ footer { margin-top:44px; text-align:center; color:var(--muted); font-size:12px;
 ${hero}
 ${chips}
 ${sections}
-<footer>Made with GoodOrganizer</footer>
+<footer>Made with <a href="https://github.com/zckbrwr/GoodOrganizer" target="_blank" rel="noopener">GoodOrganizer</a></footer>
 </main>
 </body>
 </html>
