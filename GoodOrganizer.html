@@ -1937,7 +1937,8 @@ function sharePageHtml(Y, cats, imgs, y, stats = { count: cats.reduce((t, c) => 
     ? `<div class="stat"><em>Most-read author</em><b>${esc(stats.topAuthors.join(' & '))}</b><span>${stats.topAuthorCount} books${stats.topAuthors.length > 1 ? ' each' : ''}</span><small>${fmt(stats.authors)} different authors in all</small></div>`
     : `<div class="stat"><b>${fmt(stats.authors)}</b><span>different authors</span></div>`);
   const stripe = cats.map(c => hsl(c, 52)).join(',');
-  const hero = `<section class="hero" style="--stripe:linear-gradient(90deg,${cats.length > 1 ? stripe : stripe + ',' + stripe})">
+  const stripeVar = `--stripe:linear-gradient(90deg,${cats.length > 1 ? stripe : stripe + ',' + stripe})`;
+  const hero = `<section class="hero" style="${stripeVar}">
 <div class="top">
 <div class="headline">
 <div class="eyebrow">${y} · Year in Books</div>
@@ -2040,9 +2041,12 @@ blockquote::before { content:"\\201C"; position:absolute; left:0; top:-12px; fon
 .la::before { content:"· "; }
 .list li.wide { column-span:all; background:var(--tint); border:0; border-radius:12px; padding:12px; margin-bottom:6px; }
 .list li.wide blockquote { font-size:16px; }
-footer { margin-top:44px; text-align:center; color:var(--muted); font-size:12px; }
-footer a { color:inherit; font-weight:700; text-decoration:underline; text-underline-offset:3px; }
-footer a:hover { color:var(--ink); }
+footer { margin-top:48px; padding-top:28px; border-top:1px solid var(--line); text-align:center; }
+a.made { white-space:nowrap; display:inline-flex; align-items:center; gap:10px; padding:11px 20px 11px 16px; border-radius:999px; border:2px solid transparent; background:linear-gradient(var(--paper),var(--paper)) padding-box, var(--stripe) border-box; color:var(--ink); text-decoration:none; font-size:15px; box-shadow:0 2px 10px rgba(0,0,0,.08); transition:transform .15s, box-shadow .15s; }
+a.made:hover, a.made:focus-visible { transform:translateY(-2px); box-shadow:0 8px 22px rgba(0,0,0,.14); }
+a.made b { font-family:var(--serif); font-size:17px; }
+a.made i { font-style:normal; font-size:12px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); padding-left:10px; border-left:1px solid var(--line); }
+a.made:hover i { color:var(--ink); }
 @media (max-width:720px) { .stats.n3 { grid-template-columns:1fr; } }
 @media (max-width:520px) {
   main { padding:18px 12px 48px; } .hero { padding:24px 18px 18px; } .cat { padding:14px 14px 16px; }
@@ -2051,8 +2055,9 @@ footer a:hover { color:var(--ink); }
   .feat { grid-template-columns:84px 1fr; grid-template-rows:auto auto; column-gap:14px; }
   .feat .cv { grid-row:1; } .feat blockquote { grid-column:1/-1; }
   .list { columns:1; }
+  a.made { gap:8px; padding:10px 16px 10px 14px; font-size:14px; } a.made b { font-size:16px; } a.made i { padding-left:10px; font-size:15px; } a.made i span { display:none; }
 }
-@media print { body { background:#fff; } .total b { background:none; color:#1e1b17; -webkit-text-fill-color:#1e1b17; } .hero, .cat { box-shadow:none; } .cv { box-shadow:none; } .cat, .bk, .feat, .list li { break-inside:avoid; } .chips { display:none; } }
+@media print { body { background:#fff; } a.made { box-shadow:none; } a.made i { display:none; } .total b { background:none; color:#1e1b17; -webkit-text-fill-color:#1e1b17; } .hero, .cat { box-shadow:none; } .cv { box-shadow:none; } .cat, .bk, .feat, .list li { break-inside:avoid; } .chips { display:none; } }
 </style>
 </head>
 <body>
@@ -2060,7 +2065,7 @@ footer a:hover { color:var(--ink); }
 ${hero}
 ${chips}
 ${sections}
-<footer>Made with <a href="https://github.com/zckbrwr/GoodOrganizer" target="_blank" rel="noopener">GoodOrganizer</a></footer>
+<footer style="${stripeVar}"><a class="made" href="https://github.com/zckbrwr/GoodOrganizer" target="_blank" rel="noopener"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg><span>Made with <b>GoodOrganizer</b></span><i><span>Make your own </span>&rarr;</i></a></footer>
 </main>
 </body>
 </html>
